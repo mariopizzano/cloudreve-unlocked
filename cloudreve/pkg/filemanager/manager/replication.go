@@ -300,6 +300,11 @@ func (m *manager) BackfillReplicas(ctx context.Context, paths []string) (int, in
 				return nil
 			}
 
+			fileWithEntities, err := m.Get(ctx, file.Uri(false), dbfs.WithFileEntities())
+			if err != nil {
+				return fmt.Errorf("failed to load entities for %q: %w", file.Uri(false).String(), err)
+			}
+
 			policyIDs, err := m.fs.GetReplicaPolicyIDs(ctx, file.Uri(false))
 			if err != nil {
 				return fmt.Errorf("failed to resolve replica policies for %q: %w", file.Uri(false).String(), err)
@@ -309,7 +314,7 @@ func (m *manager) BackfillReplicas(ctx context.Context, paths []string) (int, in
 			}
 
 			queued := false
-			for _, entity := range file.Entities() {
+			for _, entity := range fileWithEntities.Entities() {
 				if entity.Type() != types.EntityTypeVersion || entity.Size() == 0 {
 					continue
 				}
