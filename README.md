@@ -2,7 +2,7 @@
 
 English | [Italiano](README.it.md)
 
-Open-source fork of [Cloudreve](https://github.com/cloudreve/Cloudreve) 4.19.1 that implements, without any proprietary code, some features of the Cloudreve Pro Edition.
+Open-source fork of [Cloudreve](https://github.com/cloudreve/Cloudreve) 4.20.0 that implements, without any proprietary code, some features of the Cloudreve Pro Edition.
 
 The goal of the fork is to cover the **storage management** and **system** areas, which are the essential ones for a public instance. The other Pro areas are explicitly declared as not implemented below.
 
@@ -11,6 +11,7 @@ The goal of the fork is to cover the **storage management** and **system** areas
 ### Storage management
 
 - **Per-directory policy**: a storage policy can be mounted on a folder; new uploads in that folder and its subfolders use that policy. The closest mount wins; folders without a mount inherit from their parent. It also works over WebDAV.
+- **Multi-policy folders (redundancy)**: a folder can mount one primary policy plus any number of replica policies. Every new upload is copied asynchronously to all replicas, is counted only once against the user quota, and is served from a replica when the primary local copy is missing. Existing files can be backfilled on demand from the folder details.
 - **Effective and mounted policy** shown in the folder details.
 - **Multiple policies per user group**: the admin assigns a pool of policies to a group; the user picks their preferred policy among the assigned ones. Precedence for new uploads:
   1. policy of the existing file;
@@ -56,10 +57,10 @@ For the implemented features there are no "upgrade to Pro" popups or upsells: th
 Requirements: Go 1.26+, Node.js 22+, Python 3, `zip`.
 
 ```bash
-./scripts/build-release.sh 4.19.1
+./scripts/build-release.sh 4.20.0
 ```
 
-Output: `dist/cloudreve-4.19.1-linux-amd64`, with the frontend embedded in the binary.
+Output: `dist/cloudreve-4.20.0-linux-amd64`, with the frontend embedded in the binary.
 
 ## License
 

@@ -600,6 +600,29 @@ func HasStoragePolicyWith(preds ...predicate.StoragePolicy) predicate.Entity {
 	})
 }
 
+// HasReplicas applies the HasEdge predicate on the "replicas" edge.
+func HasReplicas() predicate.Entity {
+	return predicate.Entity(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, ReplicasTable, ReplicasColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasReplicasWith applies the HasEdge predicate on the "replicas" edge with a given conditions (other predicates).
+func HasReplicasWith(preds ...predicate.EntityReplica) predicate.Entity {
+	return predicate.Entity(func(s *sql.Selector) {
+		step := newReplicasStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
 // And groups predicates with the AND operator between them.
 func And(predicates ...predicate.Entity) predicate.Entity {
 	return predicate.Entity(sql.AndPredicates(predicates...))

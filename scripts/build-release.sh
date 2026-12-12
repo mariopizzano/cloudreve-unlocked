@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${1:-4.19.1}"
+VERSION="${1:-4.20.0}"
 ARCH="${2:-amd64}"
 OUT="$ROOT/dist/cloudreve-${VERSION}-linux-${ARCH}"
 
@@ -14,7 +14,7 @@ if [ ! -d node_modules ]; then
   if command -v yarn >/dev/null 2>&1; then
     yarn install --frozen-lockfile --ignore-scripts
   else
-    npm ci --legacy-peer-deps
+    npm install --legacy-peer-deps --no-package-lock
   fi
 fi
 npm pkg set version="$VERSION"

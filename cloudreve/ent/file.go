@@ -43,6 +43,8 @@ type File struct {
 	Props *types.FileProps `json:"props,omitempty"`
 	// StoragePolicyFiles holds the value of the "storage_policy_files" field.
 	StoragePolicyFiles int `json:"storage_policy_files,omitempty"`
+	// MirrorPolicies holds the value of the "mirror_policies" field.
+	MirrorPolicies []int `json:"mirror_policies,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the FileQuery when eager-loading is set.
 	Edges        FileEdges `json:"edges"`
@@ -161,7 +163,7 @@ func (*File) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case file.FieldProps:
+		case file.FieldProps, file.FieldMirrorPolicies:
 			values[i] = new([]byte)
 		case file.FieldIsSymbolic:
 			values[i] = new(sql.NullBool)
@@ -259,6 +261,14 @@ func (f *File) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field storage_policy_files", values[i])
 			} else if value.Valid {
 				f.StoragePolicyFiles = int(value.Int64)
+			}
+		case file.FieldMirrorPolicies:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field mirror_policies", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &f.MirrorPolicies); err != nil {
+					return fmt.Errorf("unmarshal field mirror_policies: %w", err)
+				}
 			}
 		default:
 			f.selectValues.Set(columns[i], values[i])
@@ -368,6 +378,9 @@ func (f *File) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("storage_policy_files=")
 	builder.WriteString(fmt.Sprintf("%v", f.StoragePolicyFiles))
+	builder.WriteString(", ")
+	builder.WriteString("mirror_policies=")
+	builder.WriteString(fmt.Sprintf("%v", f.MirrorPolicies))
 	builder.WriteByte(')')
 	return builder.String()
 }

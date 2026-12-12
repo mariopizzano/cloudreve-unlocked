@@ -54,6 +54,8 @@ const (
 	EdgeFiles = "files"
 	// EdgeEntities holds the string denoting the entities edge name in mutations.
 	EdgeEntities = "entities"
+	// EdgeEntityReplicas holds the string denoting the entity_replicas edge name in mutations.
+	EdgeEntityReplicas = "entity_replicas"
 	// EdgeNode holds the string denoting the node edge name in mutations.
 	EdgeNode = "node"
 	// Table holds the table name of the storagepolicy in the database.
@@ -86,6 +88,13 @@ const (
 	EntitiesInverseTable = "entities"
 	// EntitiesColumn is the table column denoting the entities relation/edge.
 	EntitiesColumn = "storage_policy_entities"
+	// EntityReplicasTable is the table that holds the entity_replicas relation/edge.
+	EntityReplicasTable = "entity_replicas"
+	// EntityReplicasInverseTable is the table name for the EntityReplica entity.
+	// It exists in this package in order to avoid circular dependency with the "entityreplica" package.
+	EntityReplicasInverseTable = "entity_replicas"
+	// EntityReplicasColumn is the table column denoting the entity_replicas relation/edge.
+	EntityReplicasColumn = "storage_policy_id"
 	// NodeTable is the table that holds the node relation/edge.
 	NodeTable = "storage_policies"
 	// NodeInverseTable is the table name for the Node entity.
@@ -277,6 +286,20 @@ func ByEntities(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 	}
 }
 
+// ByEntityReplicasCount orders the results by entity_replicas count.
+func ByEntityReplicasCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newEntityReplicasStep(), opts...)
+	}
+}
+
+// ByEntityReplicas orders the results by entity_replicas terms.
+func ByEntityReplicas(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newEntityReplicasStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
 // ByNodeField orders the results by node field.
 func ByNodeField(field string, opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -309,6 +332,13 @@ func newEntitiesStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(EntitiesInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, EntitiesTable, EntitiesColumn),
+	)
+}
+func newEntityReplicasStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(EntityReplicasInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, EntityReplicasTable, EntityReplicasColumn),
 	)
 }
 func newNodeStep() *sqlgraph.Step {

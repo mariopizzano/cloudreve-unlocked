@@ -242,6 +242,8 @@ type (
 		ShareView bool `json:"share_view,omitempty"`
 		// Whether to automatically show readme file in share view
 		ShowReadMe bool `json:"show_read_me,omitempty"`
+		// Owner-private note for identifying this share link
+		Note string `json:"note,omitempty"`
 	}
 
 	OAuthClientProps struct {
@@ -297,6 +299,16 @@ const (
 	EntityTypeVersion EntityType = iota
 	EntityTypeThumbnail
 	EntityTypeLivePhoto
+)
+
+// ReplicaStatus describes the lifecycle of a redundant entity copy.
+const (
+	// ReplicaStatusPending means the copy has not been written yet.
+	ReplicaStatusPending = iota
+	// ReplicaStatusReady means the copy is present and usable for failover.
+	ReplicaStatusReady
+	// ReplicaStatusError means the last replication attempt failed.
+	ReplicaStatusError
 )
 
 func FileTypeFromString(s string) FileType {

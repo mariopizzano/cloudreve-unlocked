@@ -46,6 +46,11 @@ func (File) Fields() []ent.Field {
 		field.JSON("props", &types.FileProps{}).Optional(),
 		field.Int("storage_policy_files").
 			Optional(),
+		// MirrorPolicies lists additional storage policies that receive a physical
+		// redundant copy of every new upload in this folder and its descendants.
+		// It is only meaningful on folders that also have storage_policy_files set.
+		field.JSON("mirror_policies", []int{}).
+			Optional(),
 	}
 }
 

@@ -101,8 +101,11 @@ type (
 		PatchProps(ctx context.Context, uri *URI, props *types.FileProps, delete bool) error
 		// GetStoragePolicy returns the mounted and effective storage policies of a folder.
 		GetStoragePolicy(ctx context.Context, uri *URI) (*StoragePolicyMount, error)
+		// GetReplicaPolicyIDs returns the effective redundant policy IDs for a path.
+		GetReplicaPolicyIDs(ctx context.Context, uri *URI) ([]int, error)
 		// MountStoragePolicy mounts a storage policy on a folder, or clears the mount if policyID is zero.
-		MountStoragePolicy(ctx context.Context, uri *URI, policyID int) error
+		// mirrorPolicyIDs lists additional policies that receive a redundant copy of every new upload.
+		MountStoragePolicy(ctx context.Context, uri *URI, policyID int, mirrorPolicyIDs []int) error
 	}
 
 	UploadManager interface {
@@ -205,6 +208,7 @@ type (
 	// policy that will actually be used for new uploads (effective policy).
 	StoragePolicyMount struct {
 		Mounted   *ent.StoragePolicy
+		Mirrors   []*ent.StoragePolicy
 		Effective *ent.StoragePolicy
 	}
 
@@ -272,19 +276,22 @@ type (
 
 	// UploadSession stores the information of an upload session, used in server side.
 	UploadSession struct {
-		UID             int // 发起者
-		Policy          *ent.StoragePolicy
-		FileID          int    // ID of the placeholder file
-		EntityID        int    // ID of the new entity
-		Callback        string // 回调 URL 地址
-		CallbackSecret  string // Callback secret
-		UploadID        string // Multi-part upload ID
-		UploadURL       string
-		Credential      string
-		ChunkSize       int64
-		SentinelTaskID  int
-		NewFileCreated  bool // If new file is created for this session
-		Importing       bool // If the upload is importing from another file
+		UID            int // 发起者
+		Policy         *ent.StoragePolicy
+		FileID         int    // ID of the placeholder file
+		EntityID       int    // ID of the new entity
+		Callback       string // 回调 URL 地址
+		CallbackSecret string // Callback secret
+		UploadID       string // Multi-part upload ID
+		UploadURL      string
+		Credential     string
+		ChunkSize      int64
+		SentinelTaskID int
+		NewFileCreated bool // If new file is created for this session
+		Importing      bool // If the upload is importing from another file
+		// MirrorPolicyIDs lists the additional policies that must receive a redundant
+		// copy of the uploaded entity. They are resolved when the upload is prepared.
+		MirrorPolicyIDs []int
 		EncryptMetadata *types.EncryptMetadata
 
 		LockToken string // Token of the locked placeholder file
@@ -758,6 +765,23 @@ type DbEntity struct {
 
 func NewEntity(model *ent.Entity) Entity {
 	return &DbEntity{model: model}
+}
+
+// NewReplicaEntity builds a read-only entity view backed by a redundant copy. The
+// entity ID stays the same as the logical entity, while source, policy and encryption
+// metadata come from the replica row.
+func NewReplicaEntity(replica *ent.EntityReplica) Entity {
+	return &DbEntity{
+		model: &ent.Entity{
+			ID:                    replica.EntityID,
+			Type:                  int(types.EntityTypeVersion),
+			Source:                replica.Source,
+			Size:                  replica.Size,
+			Props:                 replica.Props,
+			StoragePolicyEntities: replica.StoragePolicyID,
+			ReferenceCount:        1,
+		},
+	}
 }
 
 func (e *DbEntity) ID() int {

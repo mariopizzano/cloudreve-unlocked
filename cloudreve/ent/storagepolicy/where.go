@@ -1037,6 +1037,29 @@ func HasEntitiesWith(preds ...predicate.Entity) predicate.StoragePolicy {
 	})
 }
 
+// HasEntityReplicas applies the HasEdge predicate on the "entity_replicas" edge.
+func HasEntityReplicas() predicate.StoragePolicy {
+	return predicate.StoragePolicy(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, EntityReplicasTable, EntityReplicasColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasEntityReplicasWith applies the HasEdge predicate on the "entity_replicas" edge with a given conditions (other predicates).
+func HasEntityReplicasWith(preds ...predicate.EntityReplica) predicate.StoragePolicy {
+	return predicate.StoragePolicy(func(s *sql.Selector) {
+		step := newEntityReplicasStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
 // HasNode applies the HasEdge predicate on the "node" edge.
 func HasNode() predicate.StoragePolicy {
 	return predicate.StoragePolicy(func(s *sql.Selector) {

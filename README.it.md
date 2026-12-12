@@ -2,7 +2,7 @@
 
 [English](README.md) | Italiano
 
-Fork open source di [Cloudreve](https://github.com/cloudreve/Cloudreve) 4.19.1 che implementa, senza codice proprietario, alcune funzioni della Cloudreve Pro Edition.
+Fork open source di [Cloudreve](https://github.com/cloudreve/Cloudreve) 4.20.0 che implementa, senza codice proprietario, alcune funzioni della Cloudreve Pro Edition.
 
 L'obiettivo del fork è coprire le aree **gestione storage** e **sistema**, che sono quelle indispensabili per un'istanza pubblica. Le altre aree Pro sono dichiarate esplicitamente come non implementate più sotto.
 
@@ -11,6 +11,7 @@ L'obiettivo del fork è coprire le aree **gestione storage** e **sistema**, che 
 ### Gestione storage
 
 - **Policy per directory**: una storage policy può essere montata su una cartella; i nuovi upload della cartella e delle sottocartelle usano quella policy. Vince il mount più vicino; le cartelle senza mount ereditano dal genitore. Funziona anche via WebDAV.
+- **Cartelle multi-policy (ridondanza)**: una cartella può montare una policy primaria e un numero qualsiasi di policy di replica. Ogni nuovo upload viene copiato in modo asincrono su tutte le repliche, viene conteggiato una sola volta nella quota utente e viene servito da una replica quando la copia locale primaria manca. I file esistenti possono essere replicati su richiesta dai dettagli della cartella.
 - **Policy effettiva e montata** visibili nei dettagli della cartella.
 - **Più policy per gruppo utente**: l'admin associa un pool di policy a un gruppo; l'utente sceglie la propria policy preferita tra quelle assegnate. Precedenza per i nuovi upload:
   1. policy del file esistente;
@@ -56,10 +57,10 @@ Per le funzioni implementate non ci sono popup "passa a Pro" né upsell: i contr
 Requisiti: Go 1.26+, Node.js 22+, Python 3, `zip`.
 
 ```bash
-./scripts/build-release.sh 4.19.1
+./scripts/build-release.sh 4.20.0
 ```
 
-Output: `dist/cloudreve-4.19.1-linux-amd64`, con il frontend incorporato nel binario.
+Output: `dist/cloudreve-4.20.0-linux-amd64`, con il frontend incorporato nel binario.
 
 ## Licenza
 

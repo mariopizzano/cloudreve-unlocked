@@ -480,6 +480,16 @@ func StoragePolicyFilesNotNil() predicate.File {
 	return predicate.File(sql.FieldNotNull(FieldStoragePolicyFiles))
 }
 
+// MirrorPoliciesIsNil applies the IsNil predicate on the "mirror_policies" field.
+func MirrorPoliciesIsNil() predicate.File {
+	return predicate.File(sql.FieldIsNull(FieldMirrorPolicies))
+}
+
+// MirrorPoliciesNotNil applies the NotNil predicate on the "mirror_policies" field.
+func MirrorPoliciesNotNil() predicate.File {
+	return predicate.File(sql.FieldNotNull(FieldMirrorPolicies))
+}
+
 // HasOwner applies the HasEdge predicate on the "owner" edge.
 func HasOwner() predicate.File {
 	return predicate.File(func(s *sql.Selector) {

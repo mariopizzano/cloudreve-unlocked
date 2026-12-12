@@ -4,13 +4,14 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/cloudreve/Cloudreve/v4/ent"
 	"github.com/cloudreve/Cloudreve/v4/inventory/types"
 	"github.com/cloudreve/Cloudreve/v4/pkg/filemanager/fs"
 	"github.com/cloudreve/Cloudreve/v4/pkg/serializer"
 )
 
 // GetStoragePolicy returns the storage policy mounted on the given folder (if any),
-// together with the effective policy used for new uploads in that folder.
+// the effective redundant copies and the effective policy used for new uploads.
 func (f *DBFS) GetStoragePolicy(ctx context.Context, uri *fs.URI) (*fs.StoragePolicyMount, error) {
 	navigator, err := f.getNavigator(ctx, uri, NavigatorCapabilityInfo)
 	if err != nil {
@@ -36,7 +37,7 @@ func (f *DBFS) GetStoragePolicy(ctx context.Context, uri *fs.URI) (*fs.StoragePo
 		}
 	}
 
-	res.Effective, err = f.getPreferredPolicy(ctx, target)
+	res.Effective, res.Mirrors, err = f.getPreferredPolicyConfig(ctx, target)
 	if err != nil {
 		return nil, err
 	}
@@ -44,9 +45,25 @@ func (f *DBFS) GetStoragePolicy(ctx context.Context, uri *fs.URI) (*fs.StoragePo
 	return res, nil
 }
 
+// GetReplicaPolicyIDs returns the effective redundant policy IDs configured for a path.
+func (f *DBFS) GetReplicaPolicyIDs(ctx context.Context, uri *fs.URI) ([]int, error) {
+	navigator, err := f.getNavigator(ctx, uri, NavigatorCapabilityInfo)
+	if err != nil {
+		return nil, err
+	}
+
+	target, err := f.getFileByPath(ctx, navigator, uri)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get target file: %w", err)
+	}
+
+	return f.getEffectiveMirrorPolicyIDs(target), nil
+}
+
 // MountStoragePolicy mounts the given storage policy on a folder, or clears the mount
 // if policyID is zero. Existing files are not affected, only new uploads will use it.
-func (f *DBFS) MountStoragePolicy(ctx context.Context, uri *fs.URI, policyID int) error {
+// mirrorPolicyIDs lists additional policies that receive a redundant copy of new uploads.
+func (f *DBFS) MountStoragePolicy(ctx context.Context, uri *fs.URI, policyID int, mirrorPolicyIDs []int) error {
 	navigator, err := f.getNavigator(ctx, uri, NavigatorCapabilityModifyProps, NavigatorCapabilityLockFile)
 	if err != nil {
 		return err
@@ -65,18 +82,47 @@ func (f *DBFS) MountStoragePolicy(ctx context.Context, uri *fs.URI, policyID int
 		return fs.ErrOwnerOnly.WithError(fmt.Errorf("only file owner can mount storage policy"))
 	}
 
+	if policyID <= 0 && len(mirrorPolicyIDs) > 0 {
+		return serializer.NewError(serializer.CodeParamErr, "A primary storage policy is required to configure redundant copies", nil)
+	}
+
 	if policyID > 0 {
 		if _, err := f.storagePolicyClient.GetPolicyByID(ctx, policyID); err != nil {
 			return serializer.NewError(serializer.CodePolicyNotExist, "Storage policy not found", err)
 		}
 
-		if owner := target.Owner(); owner != nil && owner.Edges.Group != nil {
+		owner := target.Owner()
+		if owner != nil && owner.Edges.Group != nil {
 			available, err := f.storagePolicyClient.IsPolicyAvailableToGroup(ctx, owner.Edges.Group, policyID)
 			if err != nil {
 				return serializer.NewError(serializer.CodeDBError, "Failed to validate storage policy", err)
 			}
 			if !available {
 				return serializer.NewError(serializer.CodePolicyNotAllowed, "Storage policy is not available to the folder owner's group", nil)
+			}
+		}
+
+		for _, mirrorID := range mirrorPolicyIDs {
+			if mirrorID == policyID {
+				continue
+			}
+
+			mirror, err := f.storagePolicyClient.GetPolicyByID(ctx, mirrorID)
+			if err != nil {
+				return serializer.NewError(serializer.CodePolicyNotExist, fmt.Sprintf("Replica storage policy %d not found", mirrorID), err)
+			}
+			if isVirtualPolicy(mirror) {
+				return serializer.NewError(serializer.CodePolicyNotAllowed, fmt.Sprintf("Storage policy %q cannot be used as a replica", mirror.Name), nil)
+			}
+
+			if owner != nil && owner.Edges.Group != nil {
+				available, err := f.storagePolicyClient.IsPolicyAvailableToGroup(ctx, owner.Edges.Group, mirrorID)
+				if err != nil {
+					return serializer.NewError(serializer.CodeDBError, "Failed to validate replica storage policy", err)
+				}
+				if !available {
+					return serializer.NewError(serializer.CodePolicyNotAllowed, fmt.Sprintf("Replica storage policy %q is not available to the folder owner's group", mirror.Name), nil)
+				}
 			}
 		}
 	}
@@ -89,10 +135,115 @@ func (f *DBFS) MountStoragePolicy(ctx context.Context, uri *fs.URI, policyID int
 		return err
 	}
 
-	if err := f.fileClient.SetStoragePolicy(ctx, target.Model, policyID); err != nil {
+	if err := f.fileClient.SetStoragePolicy(ctx, target.Model, policyID, mirrorPolicyIDs); err != nil {
 		return serializer.NewError(serializer.CodeDBError, "Failed to update folder storage policy", err)
 	}
 
 	target.Model.StoragePolicyFiles = policyID
+	target.Model.MirrorPolicies = normalizeMirrorPolicyIDs(mirrorPolicyIDs, policyID)
 	return nil
+}
+
+// getPreferredPolicyConfig resolves both the effective primary policy and the
+// effective set of redundant policies for a target file or folder.
+func (f *DBFS) getPreferredPolicyConfig(ctx context.Context, file *File) (*ent.StoragePolicy, []*ent.StoragePolicy, error) {
+	primary, err := f.getPreferredPolicy(ctx, file)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	mirrorIDs := f.getEffectiveMirrorPolicyIDs(file)
+	mirrors := f.resolveMirrorPolicies(ctx, mirrorIDs, primary, file.Owner())
+	return primary, mirrors, nil
+}
+
+// getEffectiveMirrorPolicyIDs returns the mirror configuration of the closest
+// ancestor folder with a mounted storage policy. A folder with a mount and an empty
+// mirror list intentionally overrides the mirrors inherited from its parents.
+func (f *DBFS) getEffectiveMirrorPolicyIDs(file *File) []int {
+	if file == nil {
+		return nil
+	}
+
+	if file.Type() == types.FileTypeFolder && file.Model.StoragePolicyFiles > 0 {
+		return file.Model.MirrorPolicies
+	}
+
+	for _, candidate := range file.AncestorsChain() {
+		if candidate == nil || candidate.Type() != types.FileTypeFolder {
+			continue
+		}
+		if candidate.Model.StoragePolicyFiles > 0 {
+			return candidate.Model.MirrorPolicies
+		}
+	}
+
+	return nil
+}
+
+// resolveMirrorPolicies loads and validates the configured mirror policies. Virtual
+// policies (load balance) are not accepted as replicas because they do not point to a
+// concrete storage backend.
+func (f *DBFS) resolveMirrorPolicies(ctx context.Context, ids []int, primary *ent.StoragePolicy, owner *ent.User) []*ent.StoragePolicy {
+	if len(ids) == 0 {
+		return nil
+	}
+
+	res := make([]*ent.StoragePolicy, 0, len(ids))
+	seen := make(map[int]struct{}, len(ids))
+	for _, id := range ids {
+		if id <= 0 || (primary != nil && id == primary.ID) {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+
+		policy, err := f.storagePolicyClient.GetPolicyByID(ctx, id)
+		if err != nil {
+			f.l.Warning("Failed to load replica storage policy %d: %s", id, err)
+			continue
+		}
+		if isVirtualPolicy(policy) {
+			f.l.Warning("Storage policy %q is virtual and cannot be used as a replica", policy.Name)
+			continue
+		}
+
+		if owner != nil && owner.Edges.Group != nil {
+			available, err := f.storagePolicyClient.IsPolicyAvailableToGroup(ctx, owner.Edges.Group, id)
+			if err != nil {
+				f.l.Warning("Failed to validate replica storage policy %d: %s", id, err)
+				continue
+			}
+			if !available {
+				f.l.Warning("Replica storage policy %d is not available to the owner group", id)
+				continue
+			}
+		}
+
+		res = append(res, policy)
+	}
+
+	return res
+}
+
+func normalizeMirrorPolicyIDs(ids []int, primary int) []int {
+	seen := make(map[int]struct{}, len(ids))
+	res := make([]int, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 || id == primary {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		res = append(res, id)
+	}
+	return res
+}
+
+func isVirtualPolicy(policy *ent.StoragePolicy) bool {
+	return policy != nil && policy.Type == types.PolicyTypeLoadBalance
 }

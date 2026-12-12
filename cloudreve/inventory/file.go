@@ -9,6 +9,7 @@ import (
 	"github.com/cloudreve/Cloudreve/v4/ent"
 	"github.com/cloudreve/Cloudreve/v4/ent/directlink"
 	"github.com/cloudreve/Cloudreve/v4/ent/entity"
+	"github.com/cloudreve/Cloudreve/v4/ent/entityreplica"
 	"github.com/cloudreve/Cloudreve/v4/ent/file"
 	"github.com/cloudreve/Cloudreve/v4/ent/metadata"
 	"github.com/cloudreve/Cloudreve/v4/ent/predicate"
@@ -206,9 +207,18 @@ type FileClient interface {
 	Copy(ctx context.Context, args *CopyParameter) (map[int][]*ent.File, StorageDiff, error)
 	// Delete deletes a group of files (and related models) with given entity recycle option
 	Delete(ctx context.Context, files []*ent.File, options *types.EntityProps) ([]*ent.Entity, StorageDiff, error)
+	// ListChildrenForDelete returns a bounded page of direct children (id, owner_id, type, is_symbolic)
+	// under parentIDs with id > afterID, ordered by id ascending.
+	ListChildrenForDelete(ctx context.Context, parentIDs []int, afterID, limit int) ([]FileDeleteNode, error)
+	// DeleteNodes deletes a bounded batch of files by lightweight metadata without loading full file/entity rows,
+	// returning newly orphaned entity IDs and owner storage diffs.
+	DeleteNodes(ctx context.Context, nodes []FileDeleteNode, options *types.EntityProps) ([]int, StorageDiff, error)
 	// StaleEntities returns stale entities of a given file. If ID is not provided, all entities
 	// will be examined.
 	StaleEntities(ctx context.Context, ids ...int) ([]*ent.Entity, error)
+	// ListStaleEntitiesBatch returns up to limit stale entities (reference_count <= 0) with id > afterID,
+	// ordered by id ascending.
+	ListStaleEntitiesBatch(ctx context.Context, afterID, limit int) ([]*ent.Entity, error)
 	// QueryMetadata load metadata of a given file
 	QueryMetadata(ctx context.Context, root *ent.File) error
 	// SoftDelete soft-deletes a file, also renaming it to a random name
@@ -242,12 +252,24 @@ type FileClient interface {
 	ListEntities(ctx context.Context, args *ListEntityParameters) (*ListEntityResult, error)
 	// UpdateProps updates props of a file
 	UpdateProps(ctx context.Context, file *ent.File, props *types.FileProps) (*ent.File, error)
-	// SetStoragePolicy sets or clears the mounted storage policy of a folder. Zero clears it.
-	SetStoragePolicy(ctx context.Context, target *ent.File, policyID int) error
-	// IsStoragePolicyUsedByFolders checks if a storage policy is mounted on any folder
+	// SetStoragePolicy sets or clears the mounted storage policy of a folder and its mirror policies.
+	SetStoragePolicy(ctx context.Context, target *ent.File, policyID int, mirrorPolicyIDs []int) error
+	// IsStoragePolicyUsedByFolders checks if a storage policy is mounted on any folder or used as a mirror
 	IsStoragePolicyUsedByFolders(ctx context.Context, policyID int) (bool, error)
 	// RelocateEntity atomically replaces the primary entity of a file with a new entity on another policy.
 	RelocateEntity(ctx context.Context, fileID int, oldEntityID int, args RelocateEntityParameters) (*ent.Entity, error)
+	// CreateEntityReplica creates (or replaces) a redundant entity copy on another policy.
+	CreateEntityReplica(ctx context.Context, entityID, policyID int, source string, size int64, props *types.EntityProps) (*ent.EntityReplica, error)
+	// UpdateEntityReplica updates the status of a redundant entity copy.
+	UpdateEntityReplica(ctx context.Context, replica *ent.EntityReplica, status int, lastErr string) (*ent.EntityReplica, error)
+	// GetEntityReplicas lists redundant copies of an entity.
+	GetEntityReplicas(ctx context.Context, entityID int) ([]*ent.EntityReplica, error)
+	// GetEntityReplicasByIDs lists redundant copies of multiple entities.
+	GetEntityReplicasByIDs(ctx context.Context, entityIDs ...int) ([]*ent.EntityReplica, error)
+	// DeleteEntityReplicas removes all redundant copies of the given entities.
+	DeleteEntityReplicas(ctx context.Context, entityIDs ...int) error
+	// IsStoragePolicyUsedByReplicas checks if a policy holds any redundant copy.
+	IsStoragePolicyUsedByReplicas(ctx context.Context, policyID int) (bool, error)
 	// UpdateModifiedAt updates modified at of a file
 	UpdateModifiedAt(ctx context.Context, file *ent.File, modifiedAt time.Time) error
 	// DeleteAllMetadataByName deletes all metadata by a given name
@@ -329,12 +351,18 @@ func (f *fileClient) UpdateProps(ctx context.Context, file *ent.File, props *typ
 	return file, nil
 }
 
-func (f *fileClient) SetStoragePolicy(ctx context.Context, target *ent.File, policyID int) error {
+func (f *fileClient) SetStoragePolicy(ctx context.Context, target *ent.File, policyID int, mirrorPolicyIDs []int) error {
 	stm := f.client.File.UpdateOne(target)
 	if policyID > 0 {
 		stm.SetStoragePolicyFiles(policyID)
 	} else {
 		stm.ClearStoragePolicyFiles()
+	}
+
+	if policyID > 0 && len(mirrorPolicyIDs) > 0 {
+		stm.SetMirrorPolicies(normalizeMirrorPolicies(mirrorPolicyIDs, policyID))
+	} else {
+		stm.ClearMirrorPolicies()
 	}
 
 	if _, err := stm.Save(ctx); err != nil {
@@ -344,12 +372,180 @@ func (f *fileClient) SetStoragePolicy(ctx context.Context, target *ent.File, pol
 	return nil
 }
 
+// normalizeMirrorPolicies removes invalid ids, the primary policy and duplicates while
+// preserving the configured order.
+func normalizeMirrorPolicies(ids []int, primary int) []int {
+	seen := make(map[int]struct{}, len(ids))
+	res := make([]int, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 || id == primary {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		res = append(res, id)
+	}
+	return res
+}
+
 func (f *fileClient) IsStoragePolicyUsedByFolders(ctx context.Context, policyID int) (bool, error) {
 	used, err := f.client.File.Query().
 		Where(file.Type(int(types.FileTypeFolder)), file.StoragePolicyFiles(policyID)).
 		Exist(ctx)
 	if err != nil {
 		return false, fmt.Errorf("failed to check if storage policy is mounted on folders: %w", err)
+	}
+	if used {
+		return true, nil
+	}
+
+	// Mirror configuration is stored as a JSON array; scan only folders that have
+	// one configured. This set is expected to be small compared to all files.
+	folders, err := f.client.File.Query().
+		Where(file.Type(int(types.FileTypeFolder)), file.MirrorPoliciesNotNil()).
+		All(ctx)
+	if err != nil {
+		return false, fmt.Errorf("failed to check mirror policies: %w", err)
+	}
+
+	for _, folder := range folders {
+		if lo.Contains(folder.MirrorPolicies, policyID) {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
+
+// CreateEntityReplica creates or refreshes the redundant copy of an entity on the
+// given storage policy. It is idempotent: re-running a replication task after a partial
+// failure updates the existing row instead of creating a duplicate.
+func (f *fileClient) CreateEntityReplica(ctx context.Context, entityID, policyID int, source string, size int64, props *types.EntityProps) (*ent.EntityReplica, error) {
+	existing, err := f.client.EntityReplica.Query().
+		Where(entityreplica.EntityID(entityID), entityreplica.StoragePolicyID(policyID)).
+		First(ctx)
+	if err != nil && !ent.IsNotFound(err) {
+		return nil, fmt.Errorf("failed to query entity replica: %w", err)
+	}
+
+	if existing != nil {
+		stm := f.client.EntityReplica.UpdateOne(existing).
+			SetSource(source).
+			SetSize(size).
+			ClearLastError().
+			SetStatus(types.ReplicaStatusPending)
+		if props != nil {
+			stm.SetProps(props)
+		} else {
+			stm.ClearProps()
+		}
+
+		updated, err := stm.Save(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("failed to update entity replica: %w", err)
+		}
+		return updated, nil
+	}
+
+	stm := f.client.EntityReplica.Create().
+		SetEntityID(entityID).
+		SetStoragePolicyID(policyID).
+		SetSource(source).
+		SetSize(size).
+		SetStatus(types.ReplicaStatusPending)
+	if props != nil {
+		stm.SetProps(props)
+	}
+
+	created, err := stm.Save(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create entity replica: %w", err)
+	}
+
+	return created, nil
+}
+
+// UpdateEntityReplica records the outcome of a replication attempt.
+func (f *fileClient) UpdateEntityReplica(ctx context.Context, replica *ent.EntityReplica, status int, lastErr string) (*ent.EntityReplica, error) {
+	stm := f.client.EntityReplica.UpdateOne(replica).
+		SetStatus(status).
+		AddAttempts(1)
+	if lastErr != "" {
+		stm.SetLastError(lastErr)
+	} else {
+		stm.ClearLastError()
+	}
+
+	if status == types.ReplicaStatusReady {
+		stm.SetVerifiedAt(time.Now())
+	}
+
+	updated, err := stm.Save(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update entity replica status: %w", err)
+	}
+
+	return updated, nil
+}
+
+func (f *fileClient) GetEntityReplicas(ctx context.Context, entityID int) ([]*ent.EntityReplica, error) {
+	res, err := f.client.EntityReplica.Query().
+		Where(entityreplica.EntityID(entityID)).
+		WithStoragePolicy().
+		Order(ent.Asc(entityreplica.FieldID)).
+		All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list entity replicas: %w", err)
+	}
+
+	return res, nil
+}
+
+func (f *fileClient) GetEntityReplicasByIDs(ctx context.Context, entityIDs ...int) ([]*ent.EntityReplica, error) {
+	if len(entityIDs) == 0 {
+		return nil, nil
+	}
+
+	res := make([]*ent.EntityReplica, 0, len(entityIDs))
+	for _, chunk := range lo.Chunk(entityIDs, 500) {
+		replicas, err := f.client.EntityReplica.Query().
+			Where(entityreplica.EntityIDIn(chunk...)).
+			WithStoragePolicy().
+			All(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("failed to list entity replicas: %w", err)
+		}
+		res = append(res, replicas...)
+	}
+
+	return res, nil
+}
+
+func (f *fileClient) DeleteEntityReplicas(ctx context.Context, entityIDs ...int) error {
+	if len(entityIDs) == 0 {
+		return nil
+	}
+
+	ctx = schema.SkipSoftDelete(ctx)
+	for _, chunk := range lo.Chunk(entityIDs, 500) {
+		if _, err := f.client.EntityReplica.Delete().
+			Where(entityreplica.EntityIDIn(chunk...)).
+			Exec(ctx); err != nil {
+			return fmt.Errorf("failed to delete entity replicas: %w", err)
+		}
+	}
+
+	return nil
+}
+
+func (f *fileClient) IsStoragePolicyUsedByReplicas(ctx context.Context, policyID int) (bool, error) {
+	used, err := f.client.EntityReplica.Query().
+		Where(entityreplica.StoragePolicyID(policyID)).
+		Exist(ctx)
+	if err != nil {
+		return false, fmt.Errorf("failed to check entity replicas: %w", err)
 	}
 
 	return used, nil
@@ -427,6 +623,34 @@ func (f *fileClient) RelocateEntity(ctx context.Context, fileID int, oldEntityID
 			SetStoragePolicyFiles(args.StoragePolicyID).
 			Save(ctx); err != nil {
 			return nil, fmt.Errorf("failed to update file storage policy: %w", err)
+		}
+	}
+
+	// Keep redundant copies attached to the new logical entity, for both the primary
+	// content and historical versions. Shared entities are not re-pointed: their
+	// replicas may be referenced by other files, so leave them untouched and let the
+	// new entity be replicated again later.
+	if references <= 1 {
+		replicas, err := tx.EntityReplica.Query().
+			Where(entityreplica.EntityID(oldEntityID)).
+			All(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("failed to query entity replicas: %w", err)
+		}
+
+		for _, replica := range replicas {
+			if replica.StoragePolicyID == args.StoragePolicyID {
+				if err := tx.EntityReplica.DeleteOne(replica).Exec(ctx); err != nil {
+					return nil, fmt.Errorf("failed to delete duplicate entity replica: %w", err)
+				}
+				continue
+			}
+
+			if _, err := tx.EntityReplica.UpdateOne(replica).
+				SetEntityID(newEntity.ID).
+				Save(ctx); err != nil {
+				return nil, fmt.Errorf("failed to re-point entity replica: %w", err)
+			}
 		}
 	}
 
@@ -536,7 +760,28 @@ func (f *fileClient) CountEntityByStoragePolicyID(ctx context.Context, storagePo
 		return 0, 0, err
 	}
 
-	return v[0].Count, v[0].Sum, nil
+	// Redundant copies occupy physical space on the policy too.
+	var replicas []struct {
+		Sum   int `json:"sum"`
+		Count int `json:"count"`
+	}
+	err = f.client.EntityReplica.Query().Where(entityreplica.StoragePolicyID(storagePolicyID)).
+		Aggregate(
+			ent.Sum(entityreplica.FieldSize),
+			ent.Count(),
+		).Scan(ctx, &replicas)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	count := v[0].Count
+	size := v[0].Sum
+	if len(replicas) > 0 {
+		count += replicas[0].Count
+		size += replicas[0].Sum
+	}
+
+	return count, size, nil
 }
 
 func (f *fileClient) CreateDirectLink(ctx context.Context, file int, name string, speed int, reuse bool) (*ent.DirectLink, error) {
@@ -609,6 +854,14 @@ func (f *fileClient) RemoveEntitiesByID(ctx context.Context, ids ...int) (map[in
 			}
 		}
 
+		groupIDs, err := f.client.Entity.Query().Where(group).IDs(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("failed to query entity ids %v: %w", group, err)
+		}
+		if err := f.DeleteEntityReplicas(ctx, groupIDs...); err != nil {
+			return nil, err
+		}
+
 		_, err = f.client.Entity.Delete().
 			Where(group).
 			Exec(ctx)
@@ -649,6 +902,184 @@ func (f *fileClient) StaleEntities(ctx context.Context, ids ...int) ([]*ent.Enti
 	}
 
 	return entities, nil
+}
+
+func (f *fileClient) ListStaleEntitiesBatch(ctx context.Context, afterID, limit int) ([]*ent.Entity, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+
+	q := f.client.Entity.Query().
+		Where(entity.ReferenceCountLTE(0))
+	if afterID > 0 {
+		q = q.Where(entity.IDGT(afterID))
+	}
+
+	entities, err := q.
+		Order(entity.ByID()).
+		Limit(limit).
+		All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query stale entities batch: %w", err)
+	}
+
+	return entities, nil
+}
+
+// FileDeleteNode carries only the fields required for bottom-up subtree deletion.
+type FileDeleteNode struct {
+	ID         int  `sql:"id"`
+	OwnerID    int  `sql:"owner_id"`
+	Type       int  `sql:"type"`
+	IsSymbolic bool `sql:"is_symbolic"`
+}
+
+type fileEntityDeleteRef struct {
+	FileID   int   `sql:"file_id"`
+	EntityID int   `sql:"entity_id"`
+	Size     int64 `sql:"size"`
+}
+
+func (f *fileClient) ListChildrenForDelete(ctx context.Context, parentIDs []int, afterID, limit int) ([]FileDeleteNode, error) {
+	if len(parentIDs) == 0 || limit <= 0 {
+		return nil, nil
+	}
+
+	var nodes []FileDeleteNode
+	q := f.client.File.Query().
+		Where(file.FileChildrenIn(parentIDs...))
+	if afterID > 0 {
+		q = q.Where(file.IDGT(afterID))
+	}
+	if err := q.
+		Order(file.ByID()).
+		Limit(limit).
+		Select(file.FieldID, file.FieldOwnerID, file.FieldType, file.FieldIsSymbolic).
+		Scan(ctx, &nodes); err != nil {
+		return nil, fmt.Errorf("failed to list children for delete: %w", err)
+	}
+
+	return nodes, nil
+}
+
+func (f *fileClient) DeleteNodes(ctx context.Context, nodes []FileDeleteNode, options *types.EntityProps) ([]int, StorageDiff, error) {
+	if len(nodes) == 0 {
+		return nil, make(StorageDiff), nil
+	}
+
+	ownerByFileID := make(map[int]int, len(nodes))
+	fileIDs := make([]int, 0, len(nodes))
+	for _, n := range nodes {
+		if _, exists := ownerByFileID[n.ID]; exists {
+			continue
+		}
+		ownerByFileID[n.ID] = n.OwnerID
+		fileIDs = append(fileIDs, n.ID)
+	}
+
+	// 1. Fetch narrow (file_id, entity_id, size) pairs for this batch and aggregate
+	// ref-count decrements and per-owner storage diffs.
+	entities := make(map[int]int)
+	storageReduced := make(StorageDiff)
+	fileGroups, chunks := f.batchInCondition(intsets.MaxInt, 10, 1, fileIDs)
+	for _, chunk := range chunks {
+		var refs []fileEntityDeleteRef
+		if err := f.client.Entity.Query().
+			Where(func(s *sql.Selector) {
+				joinT := sql.Table(file.EntitiesTable)
+				s.Join(joinT).On(s.C(entity.FieldID), joinT.C(file.EntitiesPrimaryKey[1]))
+				s.Where(sql.InInts(joinT.C(file.EntitiesPrimaryKey[0]), chunk...))
+				s.Select(
+					sql.As(joinT.C(file.EntitiesPrimaryKey[0]), "file_id"),
+					sql.As(s.C(entity.FieldID), "entity_id"),
+					sql.As(s.C(entity.FieldSize), "size"),
+				)
+				s.SetDistinct(false)
+			}).
+			Select(entity.FieldID).
+			Scan(ctx, &refs); err != nil {
+			return nil, nil, fmt.Errorf("failed to query entity refs for delete: %w", err)
+		}
+
+		for _, ref := range refs {
+			entities[ref.EntityID]++
+			storageReduced[ownerByFileID[ref.FileID]] -= ref.Size
+		}
+	}
+
+	var staleEntityIDs []int
+	if len(entities) > 0 {
+		uniqueEntities := lo.Keys(entities)
+		entitiesGrouped := lo.GroupBy(uniqueEntities, func(e int) int {
+			return entities[e]
+		})
+
+		for ref, entityGroup := range entitiesGrouped {
+			entityPageGroup, _ := f.batchInConditionEntityID(intsets.MaxInt, 10, 1, entityGroup)
+			for _, group := range entityPageGroup {
+				if err := f.client.Entity.Update().
+					Where(group).
+					AddReferenceCount(-1 * ref).
+					Exec(ctx); err != nil {
+					return nil, nil, fmt.Errorf("failed to decrease reference count for entities %v: %w", group, err)
+				}
+			}
+		}
+
+		// 2. Collect IDs of entities whose reference count dropped to <= 0.
+		entityGroup, _ := f.batchInConditionEntityID(intsets.MaxInt, 10, 1, uniqueEntities)
+		staleEntityIDs = make([]int, 0, len(uniqueEntities))
+		for _, group := range entityGroup {
+			ids, err := f.client.Entity.Query().
+				Where(group).
+				Where(entity.ReferenceCountLTE(0)).
+				IDs(ctx)
+			if err != nil {
+				return nil, nil, fmt.Errorf("failed to query orphan entity IDs %v: %w", group, err)
+			}
+			staleEntityIDs = append(staleEntityIDs, ids...)
+		}
+
+		// 3. Only update recycle options when non-nil (e.g. UnlinkOnly).
+		if options != nil && len(staleEntityIDs) > 0 {
+			pageSize := capPageSize(f.maxSQlParam, intsets.MaxInt, 10)
+			for _, chunk := range lo.Chunk(staleEntityIDs, max(pageSize, 1)) {
+				if err := f.client.Entity.Update().
+					Where(entity.IDIn(chunk...)).
+					SetProps(options).
+					Exec(ctx); err != nil {
+					return nil, nil, fmt.Errorf("failed to update recycle options for entities %v: %w", chunk, err)
+				}
+			}
+		}
+	}
+
+	hardDeleteCtx := schema.SkipSoftDelete(ctx)
+	for i, group := range fileGroups {
+		// 4. Delete shares/metadata/directlinks referencing this batch.
+		if _, err := f.client.Share.Delete().
+			Where(func(s *sql.Selector) {
+				s.Where(sql.InInts(s.C(share.FileColumn), chunks[i]...))
+			}).
+			Exec(ctx); err != nil {
+			return nil, nil, fmt.Errorf("failed to delete shares of files %v: %w", group, err)
+		}
+
+		if _, err := f.client.Metadata.Delete().Where(metadata.FileIDIn(chunks[i]...)).Exec(hardDeleteCtx); err != nil {
+			return nil, nil, fmt.Errorf("failed to delete metadata of files %v: %w", group, err)
+		}
+
+		if _, err := f.client.DirectLink.Delete().Where(directlink.FileIDIn(chunks[i]...)).Exec(hardDeleteCtx); err != nil {
+			return nil, nil, fmt.Errorf("failed to delete direct links of files %v: %w", group, err)
+		}
+
+		// 5. Delete files.
+		if _, err := f.client.File.Delete().Where(group).Exec(hardDeleteCtx); err != nil {
+			return nil, nil, fmt.Errorf("failed to delete files %v: %w", group, err)
+		}
+	}
+
+	return staleEntityIDs, storageReduced, nil
 }
 
 func (f *fileClient) DeleteByUser(ctx context.Context, uid int) error {
@@ -723,17 +1154,19 @@ func (f *fileClient) Delete(ctx context.Context, files []*ent.File, options *typ
 		toBeRecycled = append(toBeRecycled, e...)
 	}
 
-	// 3. Update recycle options for above entities;
-	pageSize := capPageSize(f.maxSQlParam, intsets.MaxInt, 10)
-	chunks := lo.Chunk(lo.Map(toBeRecycled, func(item *ent.Entity, index int) int {
-		return item.ID
-	}), max(pageSize, 1))
-	for _, chunk := range chunks {
-		if err := f.client.Entity.Update().
-			Where(entity.IDIn(chunk...)).
-			SetProps(options).
-			Exec(ctx); err != nil {
-			return nil, nil, fmt.Errorf("failed to update recycle options for entities %v: %w", chunk, err)
+	// 3. Update recycle options for above entities when provided;
+	if options != nil && len(toBeRecycled) > 0 {
+		pageSize := capPageSize(f.maxSQlParam, intsets.MaxInt, 10)
+		chunks := lo.Chunk(lo.Map(toBeRecycled, func(item *ent.Entity, index int) int {
+			return item.ID
+		}), max(pageSize, 1))
+		for _, chunk := range chunks {
+			if err := f.client.Entity.Update().
+				Where(entity.IDIn(chunk...)).
+				SetProps(options).
+				Exec(ctx); err != nil {
+				return nil, nil, fmt.Errorf("failed to update recycle options for entities %v: %w", chunk, err)
+			}
 		}
 	}
 
@@ -746,7 +1179,11 @@ func (f *fileClient) Delete(ctx context.Context, files []*ent.File, options *typ
 
 	for i, group := range fileGroups {
 		// 4. Delete shares/metadata/directlinks if needed;
-		if _, err := f.client.Share.Delete().Where(share.HasFileWith(group)).Exec(ctx); err != nil {
+		if _, err := f.client.Share.Delete().
+			Where(func(s *sql.Selector) {
+				s.Where(sql.InInts(s.C(share.FileColumn), chunks[i]...))
+			}).
+			Exec(ctx); err != nil {
 			return nil, nil, fmt.Errorf("failed to delete shares of files %v: %w", group, err)
 		}
 
@@ -783,6 +1220,9 @@ func (f *fileClient) Copy(ctx context.Context, args *CopyParameter) (map[int][]*
 			SetIsSymbolic(file.IsSymbolic)
 		if file.StoragePolicyFiles > 0 {
 			stm.SetStoragePolicyFiles(file.StoragePolicyFiles)
+		}
+		if len(file.MirrorPolicies) > 0 {
+			stm.SetMirrorPolicies(file.MirrorPolicies)
 		}
 		if file.PrimaryEntity > 0 {
 			stm.SetPrimaryEntity(file.PrimaryEntity)

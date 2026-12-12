@@ -12,6 +12,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/cloudreve/Cloudreve/v4/ent/entity"
+	"github.com/cloudreve/Cloudreve/v4/ent/entityreplica"
 	"github.com/cloudreve/Cloudreve/v4/ent/file"
 	"github.com/cloudreve/Cloudreve/v4/ent/group"
 	"github.com/cloudreve/Cloudreve/v4/ent/groupstoragepolicy"
@@ -31,6 +32,7 @@ type StoragePolicyQuery struct {
 	withGroupPolicyPool *GroupStoragePolicyQuery
 	withFiles           *FileQuery
 	withEntities        *EntityQuery
+	withEntityReplicas  *EntityReplicaQuery
 	withNode            *NodeQuery
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
@@ -149,6 +151,28 @@ func (spq *StoragePolicyQuery) QueryEntities() *EntityQuery {
 			sqlgraph.From(storagepolicy.Table, storagepolicy.FieldID, selector),
 			sqlgraph.To(entity.Table, entity.FieldID),
 			sqlgraph.Edge(sqlgraph.O2M, false, storagepolicy.EntitiesTable, storagepolicy.EntitiesColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(spq.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryEntityReplicas chains the current query on the "entity_replicas" edge.
+func (spq *StoragePolicyQuery) QueryEntityReplicas() *EntityReplicaQuery {
+	query := (&EntityReplicaClient{config: spq.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := spq.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := spq.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(storagepolicy.Table, storagepolicy.FieldID, selector),
+			sqlgraph.To(entityreplica.Table, entityreplica.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, storagepolicy.EntityReplicasTable, storagepolicy.EntityReplicasColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(spq.driver.Dialect(), step)
 		return fromU, nil
@@ -374,6 +398,7 @@ func (spq *StoragePolicyQuery) Clone() *StoragePolicyQuery {
 		withGroupPolicyPool: spq.withGroupPolicyPool.Clone(),
 		withFiles:           spq.withFiles.Clone(),
 		withEntities:        spq.withEntities.Clone(),
+		withEntityReplicas:  spq.withEntityReplicas.Clone(),
 		withNode:            spq.withNode.Clone(),
 		// clone intermediate query.
 		sql:  spq.sql.Clone(),
@@ -422,6 +447,17 @@ func (spq *StoragePolicyQuery) WithEntities(opts ...func(*EntityQuery)) *Storage
 		opt(query)
 	}
 	spq.withEntities = query
+	return spq
+}
+
+// WithEntityReplicas tells the query-builder to eager-load the nodes that are connected to
+// the "entity_replicas" edge. The optional arguments are used to configure the query builder of the edge.
+func (spq *StoragePolicyQuery) WithEntityReplicas(opts ...func(*EntityReplicaQuery)) *StoragePolicyQuery {
+	query := (&EntityReplicaClient{config: spq.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	spq.withEntityReplicas = query
 	return spq
 }
 
@@ -514,11 +550,12 @@ func (spq *StoragePolicyQuery) sqlAll(ctx context.Context, hooks ...queryHook) (
 	var (
 		nodes       = []*StoragePolicy{}
 		_spec       = spq.querySpec()
-		loadedTypes = [5]bool{
+		loadedTypes = [6]bool{
 			spq.withGroups != nil,
 			spq.withGroupPolicyPool != nil,
 			spq.withFiles != nil,
 			spq.withEntities != nil,
+			spq.withEntityReplicas != nil,
 			spq.withNode != nil,
 		}
 	)
@@ -567,6 +604,13 @@ func (spq *StoragePolicyQuery) sqlAll(ctx context.Context, hooks ...queryHook) (
 		if err := spq.loadEntities(ctx, query, nodes,
 			func(n *StoragePolicy) { n.Edges.Entities = []*Entity{} },
 			func(n *StoragePolicy, e *Entity) { n.Edges.Entities = append(n.Edges.Entities, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := spq.withEntityReplicas; query != nil {
+		if err := spq.loadEntityReplicas(ctx, query, nodes,
+			func(n *StoragePolicy) { n.Edges.EntityReplicas = []*EntityReplica{} },
+			func(n *StoragePolicy, e *EntityReplica) { n.Edges.EntityReplicas = append(n.Edges.EntityReplicas, e) }); err != nil {
 			return nil, err
 		}
 	}
@@ -694,6 +738,36 @@ func (spq *StoragePolicyQuery) loadEntities(ctx context.Context, query *EntityQu
 		node, ok := nodeids[fk]
 		if !ok {
 			return fmt.Errorf(`unexpected referenced foreign-key "storage_policy_entities" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (spq *StoragePolicyQuery) loadEntityReplicas(ctx context.Context, query *EntityReplicaQuery, nodes []*StoragePolicy, init func(*StoragePolicy), assign func(*StoragePolicy, *EntityReplica)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[int]*StoragePolicy)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(entityreplica.FieldStoragePolicyID)
+	}
+	query.Where(predicate.EntityReplica(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(storagepolicy.EntityReplicasColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.StoragePolicyID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "storage_policy_id" returned %v for node %v`, fk, n.ID)
 		}
 		assign(node, n)
 	}

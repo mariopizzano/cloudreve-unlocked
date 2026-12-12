@@ -117,6 +117,8 @@ import {
   RebuildFTSIndexWorkflowService,
   RelocatePlanResponse,
   RelocateWorkflowService,
+  ReplicateWorkflowResponse,
+  ReplicateWorkflowService,
   SetDownloadFilesService,
   TaskListResponse,
   TaskProgresses,
@@ -922,6 +924,23 @@ export function sendRelocate(req: RelocateWorkflowService): ThunkResponse<TaskRe
     return await dispatch(
       send(
         "/workflow/relocate",
+        {
+          data: req,
+          method: "POST",
+        },
+        {
+          ...defaultOpts,
+        },
+      ),
+    );
+  };
+}
+
+export function sendReplicateWorkflow(req: ReplicateWorkflowService): ThunkResponse<ReplicateWorkflowResponse> {
+  return async (dispatch, _getState) => {
+    return await dispatch(
+      send(
+        "/workflow/replicate",
         {
           data: req,
           method: "POST",

@@ -37,6 +37,8 @@ const (
 	FieldProps = "props"
 	// FieldStoragePolicyFiles holds the string denoting the storage_policy_files field in the database.
 	FieldStoragePolicyFiles = "storage_policy_files"
+	// FieldMirrorPolicies holds the string denoting the mirror_policies field in the database.
+	FieldMirrorPolicies = "mirror_policies"
 	// EdgeOwner holds the string denoting the owner edge name in mutations.
 	EdgeOwner = "owner"
 	// EdgeStoragePolicies holds the string denoting the storage_policies edge name in mutations.
@@ -119,6 +121,7 @@ var Columns = []string{
 	FieldIsSymbolic,
 	FieldProps,
 	FieldStoragePolicyFiles,
+	FieldMirrorPolicies,
 }
 
 var (

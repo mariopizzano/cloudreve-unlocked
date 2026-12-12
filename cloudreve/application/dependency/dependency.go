@@ -718,7 +718,7 @@ func (d *dependency) EntityRecycleQueue(ctx context.Context) queue.Queue {
 			queue.WithWorkerCount(queueSetting.WorkerNum),
 			queue.WithName("EntityRecycleQueue"),
 			queue.WithMaxTaskExecution(queueSetting.MaxExecution),
-			queue.WithResumeTaskType(queue.EntityRecycleRoutineTaskType, queue.ExplicitEntityRecycleTaskType, queue.UploadSentinelCheckTaskType),
+			queue.WithResumeTaskType(queue.EntityRecycleRoutineTaskType, queue.ExplicitEntityRecycleTaskType, queue.UploadSentinelCheckTaskType, queue.ReplicaTaskType),
 			queue.WithTaskPullInterval(10*time.Second),
 		)
 	})

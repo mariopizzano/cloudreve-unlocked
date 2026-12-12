@@ -105,6 +105,15 @@ export interface RelocateWorkflowService {
   delete_source?: boolean;
 }
 
+export interface ReplicateWorkflowService {
+  src: string[];
+}
+
+export interface ReplicateWorkflowResponse {
+  files: number;
+  entities: number;
+}
+
 export interface RelocatePlanResponse {
   plan: {
     files: number;

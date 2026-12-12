@@ -77,6 +77,16 @@ type (
 	}
 	CreateRelocateParamCtx struct{}
 
+	ReplicateWorkflowService struct {
+		Src []string `json:"src" binding:"required,min=1"`
+	}
+	CreateReplicateParamCtx struct{}
+
+	ReplicateWorkflowResponse struct {
+		Files    int `json:"files"`
+		Entities int `json:"entities"`
+	}
+
 	RelocatePlanResponse struct {
 		Plan   *workflows.RelocatePlan `json:"plan"`
 		Policy *StoragePolicy          `json:"policy"`
@@ -144,6 +154,23 @@ func (service *RelocateWorkflowService) CreateRelocateTask(c *gin.Context) (*Tas
 	}
 
 	return BuildTaskResponse(t, nil, hasher), nil
+}
+
+// Replicate enqueues redundant copies for every file under the given paths, using the
+// mirror configuration effective for each file.
+func (service *ReplicateWorkflowService) Replicate(c *gin.Context) (*ReplicateWorkflowResponse, error) {
+	dep := dependency.FromContext(c)
+	user := inventory.UserFromContext(c)
+
+	fm := manager.NewFileManager(dep, user)
+	defer fm.Recycle()
+
+	files, entities, err := fm.BackfillReplicas(c, service.Src)
+	if err != nil {
+		return nil, serializer.NewError(serializer.CodeParamErr, "Failed to queue redundant copies", err)
+	}
+
+	return &ReplicateWorkflowResponse{Files: files, Entities: entities}, nil
 }
 
 type (

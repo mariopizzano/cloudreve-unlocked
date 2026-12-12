@@ -112,13 +112,13 @@ func (m *manager) GetDirectLink(ctx context.Context, urls ...*fs.URI) ([]DirectL
 			})
 		} else {
 			// Use direct source
-			policy, d, err := m.getEntityPolicyDriver(ctx, target, nil)
+			readable, policy, d, err := m.resolveReadableEntity(ctx, target)
 			if err != nil {
 				ae.Add(url.String(), err)
 				continue
 			}
 
-			source := entitysource.NewEntitySource(target, d, policy, m.auth, m.settings, m.hasher, m.dep.RequestClient(),
+			source := entitysource.NewEntitySource(readable, d, policy, m.auth, m.settings, m.hasher, m.dep.RequestClient(),
 				m.l, m.config, m.dep.MimeDetector(ctx), m.dep.EncryptorFactory(ctx))
 			sourceUrl, err := source.Url(ctx,
 				entitysource.WithSpeedLimit(int64(m.user.Edges.Group.SpeedLimit)),
@@ -169,12 +169,12 @@ func (m *manager) GetUrlForRedirectedDirectLink(ctx context.Context, dl *ent.Dir
 		expire = cachedItem.ExpireAt
 	} else {
 		// Cache miss, Generate new url
-		policy, d, err := m.getEntityPolicyDriver(ctx, primaryEntity, nil)
+		readable, policy, d, err := m.resolveReadableEntity(ctx, primaryEntity)
 		if err != nil {
 			return "", nil, err
 		}
 
-		source := entitysource.NewEntitySource(primaryEntity, d, policy, m.auth, m.settings, m.hasher, m.dep.RequestClient(),
+		source := entitysource.NewEntitySource(readable, d, policy, m.auth, m.settings, m.hasher, m.dep.RequestClient(),
 			m.l, m.config, m.dep.MimeDetector(ctx), m.dep.EncryptorFactory(ctx))
 		downloadUrl, err := source.Url(ctx,
 			entitysource.WithExpire(o.Expire),
@@ -251,7 +251,7 @@ func (m *manager) GetEntityUrls(ctx context.Context, args []GetEntityUrlArgs, op
 			m.l.Warning("Failed to execute navigator hooks: %s", err)
 		}
 
-		policy, d, err := m.getEntityPolicyDriver(ctx, target, nil)
+		readable, policy, d, err := m.resolveReadableEntity(ctx, target)
 		if err != nil {
 			ae.Add(arg.URI.String(), err)
 			continue
@@ -274,7 +274,7 @@ func (m *manager) GetEntityUrls(ctx context.Context, args []GetEntityUrlArgs, op
 		}
 
 		// Cache miss, Generate new url
-		source := entitysource.NewEntitySource(target, d, policy, m.auth, m.settings, m.hasher, m.dep.RequestClient(),
+		source := entitysource.NewEntitySource(readable, d, policy, m.auth, m.settings, m.hasher, m.dep.RequestClient(),
 			m.l, m.config, m.dep.MimeDetector(ctx), m.dep.EncryptorFactory(ctx))
 		downloadUrl, err := source.Url(ctx,
 			entitysource.WithExpire(o.Expire),
@@ -336,12 +336,21 @@ func (m *manager) GetEntitySource(ctx context.Context, entityID int, opts ...fs.
 		}
 	}
 
-	policy, handler, err := m.getEntityPolicyDriver(ctx, entity, o.Policy)
+	readable := entity
+	var (
+		policy  *ent.StoragePolicy
+		handler driver.Handler
+	)
+	if o.Policy != nil {
+		policy, handler, err = m.getEntityPolicyDriver(ctx, entity, o.Policy)
+	} else {
+		readable, policy, handler, err = m.resolveReadableEntity(ctx, entity)
+	}
 	if err != nil {
 		return nil, err
 	}
 
-	return entitysource.NewEntitySource(entity, handler, policy, m.auth, m.settings, m.hasher, m.dep.RequestClient(), m.l,
+	return entitysource.NewEntitySource(readable, handler, policy, m.auth, m.settings, m.hasher, m.dep.RequestClient(), m.l,
 		m.config, m.dep.MimeDetector(ctx), m.dep.EncryptorFactory(ctx), entitysource.WithContext(ctx), entitysource.WithThumb(o.IsThumb)), nil
 }
 

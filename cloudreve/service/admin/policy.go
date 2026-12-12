@@ -112,6 +112,16 @@ func (service *SingleStoragePolicyService) Delete(c *gin.Context) error {
 		return serializer.NewError(serializer.CodePolicyUsedByFiles, "", nil)
 	}
 
+	// Reject policies that still hold redundant copies.
+	used, err = dep.FileClient().IsStoragePolicyUsedByReplicas(ctx, service.ID)
+	if err != nil {
+		return serializer.NewError(serializer.CodeDBError, "Failed to check if policy is used by replicas", err)
+	}
+
+	if used {
+		return serializer.NewError(serializer.CodePolicyUsedByFiles, "", nil)
+	}
+
 	// If this policy is a member of a load_balance policy, deleting it would leave the
 	// virtual policy with a dangling member, so refuse the deletion.
 	memberOf, err := findLoadBalancePolicyUsing(ctx, storagePolicyClient, service.ID)

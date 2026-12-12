@@ -23,12 +23,14 @@ type (
 
 	PatchStoragePolicyParameterCtx struct{}
 	PatchStoragePolicyService      struct {
-		Uri      string `json:"uri" binding:"required"`
-		PolicyID string `json:"policy_id"`
+		Uri             string   `json:"uri" binding:"required"`
+		PolicyID        string   `json:"policy_id"`
+		MirrorPolicyIDs []string `json:"mirror_policy_ids"`
 	}
 
 	StoragePolicyMountResponse struct {
 		Mounted   *StoragePolicy  `json:"mounted,omitempty"`
+		Mirrors   []StoragePolicy `json:"mirrors,omitempty"`
 		Effective *StoragePolicy  `json:"effective,omitempty"`
 		Policies  []StoragePolicy `json:"policies"`
 	}
@@ -133,11 +135,15 @@ func (s *GetStoragePolicyService) Get(c *gin.Context) (*StoragePolicyMountRespon
 		return nil, serializer.NewError(serializer.CodeDBError, "Failed to get available storage policies", err)
 	}
 
-	policies = mergeMountPolicies(policies, res.Mounted)
+	extra := append([]*ent.StoragePolicy{res.Mounted}, res.Mirrors...)
+	policies = mergeMountPolicies(policies, extra...)
 
 	hasher := dep.HashIDEncoder()
 	return &StoragePolicyMountResponse{
-		Mounted:   BuildStoragePolicy(res.Mounted, hasher),
+		Mounted: BuildStoragePolicy(res.Mounted, hasher),
+		Mirrors: lo.Map(res.Mirrors, func(policy *ent.StoragePolicy, _ int) StoragePolicy {
+			return *BuildStoragePolicy(policy, hasher)
+		}),
 		Effective: BuildStoragePolicy(res.Effective, hasher),
 		Policies: lo.Map(policies, func(policy *ent.StoragePolicy, index int) StoragePolicy {
 			return *BuildStoragePolicy(policy, hasher)
@@ -166,6 +172,15 @@ func (s *PatchStoragePolicyService) Patch(c *gin.Context) error {
 		}
 	}
 
+	mirrorPolicyIDs := make([]int, 0, len(s.MirrorPolicyIDs))
+	for _, raw := range s.MirrorPolicyIDs {
+		mirrorID, err := dep.HashIDEncoder().Decode(raw, hashid.PolicyID)
+		if err != nil {
+			return serializer.NewError(serializer.CodeParamErr, "unknown replica storage policy id", err)
+		}
+		mirrorPolicyIDs = append(mirrorPolicyIDs, mirrorID)
+	}
+
 	if policyID > 0 {
 		group, err := dep.GroupClient().GetByID(c, user.GroupUsers)
 		if err != nil {
@@ -181,19 +196,28 @@ func (s *PatchStoragePolicyService) Patch(c *gin.Context) error {
 		}
 	}
 
-	return m.MountStoragePolicy(c, uri, policyID)
+	return m.MountStoragePolicy(c, uri, policyID, mirrorPolicyIDs)
 }
 
-// mergeMountPolicies keeps a legacy mounted policy visible even when it is no longer
-// part of the group's pool, so the user can inspect or unmount it.
-func mergeMountPolicies(pool []*ent.StoragePolicy, mounted *ent.StoragePolicy) []*ent.StoragePolicy {
-	if mounted == nil {
-		return pool
-	}
-	for _, policy := range pool {
-		if policy.ID == mounted.ID {
-			return pool
+// mergeMountPolicies keeps legacy mounted or replica policies visible even when they
+// are no longer part of the group's pool, so the user can inspect or unmount them.
+func mergeMountPolicies(pool []*ent.StoragePolicy, extra ...*ent.StoragePolicy) []*ent.StoragePolicy {
+	for _, policy := range extra {
+		if policy == nil {
+			continue
+		}
+
+		found := false
+		for _, candidate := range pool {
+			if candidate.ID == policy.ID {
+				found = true
+				break
+			}
+		}
+		if !found {
+			pool = append(pool, policy)
 		}
 	}
-	return append(pool, mounted)
+
+	return pool
 }

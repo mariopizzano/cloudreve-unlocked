@@ -18,6 +18,9 @@ type DirectLink func(*sql.Selector)
 // Entity is the predicate function for entity builders.
 type Entity func(*sql.Selector)
 
+// EntityReplica is the predicate function for entityreplica builders.
+type EntityReplica func(*sql.Selector)
+
 // File is the predicate function for file builders.
 type File func(*sql.Selector)
 

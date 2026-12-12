@@ -19,6 +19,7 @@ import (
 	"github.com/cloudreve/Cloudreve/v4/ent/davaccount"
 	"github.com/cloudreve/Cloudreve/v4/ent/directlink"
 	"github.com/cloudreve/Cloudreve/v4/ent/entity"
+	"github.com/cloudreve/Cloudreve/v4/ent/entityreplica"
 	"github.com/cloudreve/Cloudreve/v4/ent/file"
 	"github.com/cloudreve/Cloudreve/v4/ent/fsevent"
 	"github.com/cloudreve/Cloudreve/v4/ent/group"
@@ -51,6 +52,8 @@ type Client struct {
 	DirectLink *DirectLinkClient
 	// Entity is the client for interacting with the Entity builders.
 	Entity *EntityClient
+	// EntityReplica is the client for interacting with the EntityReplica builders.
+	EntityReplica *EntityReplicaClient
 	// File is the client for interacting with the File builders.
 	File *FileClient
 	// FsEvent is the client for interacting with the FsEvent builders.
@@ -96,6 +99,7 @@ func (c *Client) init() {
 	c.DavAccount = NewDavAccountClient(c.config)
 	c.DirectLink = NewDirectLinkClient(c.config)
 	c.Entity = NewEntityClient(c.config)
+	c.EntityReplica = NewEntityReplicaClient(c.config)
 	c.File = NewFileClient(c.config)
 	c.FsEvent = NewFsEventClient(c.config)
 	c.Group = NewGroupClient(c.config)
@@ -207,6 +211,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		DavAccount:         NewDavAccountClient(cfg),
 		DirectLink:         NewDirectLinkClient(cfg),
 		Entity:             NewEntityClient(cfg),
+		EntityReplica:      NewEntityReplicaClient(cfg),
 		File:               NewFileClient(cfg),
 		FsEvent:            NewFsEventClient(cfg),
 		Group:              NewGroupClient(cfg),
@@ -245,6 +250,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		DavAccount:         NewDavAccountClient(cfg),
 		DirectLink:         NewDirectLinkClient(cfg),
 		Entity:             NewEntityClient(cfg),
+		EntityReplica:      NewEntityReplicaClient(cfg),
 		File:               NewFileClient(cfg),
 		FsEvent:            NewFsEventClient(cfg),
 		Group:              NewGroupClient(cfg),
@@ -289,10 +295,10 @@ func (c *Client) Close() error {
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
-		c.Activity, c.DavAccount, c.DirectLink, c.Entity, c.File, c.FsEvent, c.Group,
-		c.GroupStoragePolicy, c.Metadata, c.Node, c.OAuthClient, c.OAuthGrant,
-		c.Passkey, c.RetainedObject, c.Setting, c.Share, c.StoragePolicy, c.Task,
-		c.User,
+		c.Activity, c.DavAccount, c.DirectLink, c.Entity, c.EntityReplica, c.File,
+		c.FsEvent, c.Group, c.GroupStoragePolicy, c.Metadata, c.Node, c.OAuthClient,
+		c.OAuthGrant, c.Passkey, c.RetainedObject, c.Setting, c.Share, c.StoragePolicy,
+		c.Task, c.User,
 	} {
 		n.Use(hooks...)
 	}
@@ -302,10 +308,10 @@ func (c *Client) Use(hooks ...Hook) {
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
-		c.Activity, c.DavAccount, c.DirectLink, c.Entity, c.File, c.FsEvent, c.Group,
-		c.GroupStoragePolicy, c.Metadata, c.Node, c.OAuthClient, c.OAuthGrant,
-		c.Passkey, c.RetainedObject, c.Setting, c.Share, c.StoragePolicy, c.Task,
-		c.User,
+		c.Activity, c.DavAccount, c.DirectLink, c.Entity, c.EntityReplica, c.File,
+		c.FsEvent, c.Group, c.GroupStoragePolicy, c.Metadata, c.Node, c.OAuthClient,
+		c.OAuthGrant, c.Passkey, c.RetainedObject, c.Setting, c.Share, c.StoragePolicy,
+		c.Task, c.User,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -322,6 +328,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.DirectLink.mutate(ctx, m)
 	case *EntityMutation:
 		return c.Entity.mutate(ctx, m)
+	case *EntityReplicaMutation:
+		return c.EntityReplica.mutate(ctx, m)
 	case *FileMutation:
 		return c.File.mutate(ctx, m)
 	case *FsEventMutation:
@@ -950,6 +958,22 @@ func (c *EntityClient) QueryStoragePolicy(e *Entity) *StoragePolicyQuery {
 	return query
 }
 
+// QueryReplicas queries the replicas edge of a Entity.
+func (c *EntityClient) QueryReplicas(e *Entity) *EntityReplicaQuery {
+	query := (&EntityReplicaClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := e.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entity.Table, entity.FieldID, id),
+			sqlgraph.To(entityreplica.Table, entityreplica.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, entity.ReplicasTable, entity.ReplicasColumn),
+		)
+		fromV = sqlgraph.Neighbors(e.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // Hooks returns the client hooks.
 func (c *EntityClient) Hooks() []Hook {
 	hooks := c.hooks.Entity
@@ -974,6 +998,173 @@ func (c *EntityClient) mutate(ctx context.Context, m *EntityMutation) (Value, er
 		return (&EntityDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown Entity mutation op: %q", m.Op())
+	}
+}
+
+// EntityReplicaClient is a client for the EntityReplica schema.
+type EntityReplicaClient struct {
+	config
+}
+
+// NewEntityReplicaClient returns a client for the EntityReplica from the given config.
+func NewEntityReplicaClient(c config) *EntityReplicaClient {
+	return &EntityReplicaClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `entityreplica.Hooks(f(g(h())))`.
+func (c *EntityReplicaClient) Use(hooks ...Hook) {
+	c.hooks.EntityReplica = append(c.hooks.EntityReplica, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `entityreplica.Intercept(f(g(h())))`.
+func (c *EntityReplicaClient) Intercept(interceptors ...Interceptor) {
+	c.inters.EntityReplica = append(c.inters.EntityReplica, interceptors...)
+}
+
+// Create returns a builder for creating a EntityReplica entity.
+func (c *EntityReplicaClient) Create() *EntityReplicaCreate {
+	mutation := newEntityReplicaMutation(c.config, OpCreate)
+	return &EntityReplicaCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of EntityReplica entities.
+func (c *EntityReplicaClient) CreateBulk(builders ...*EntityReplicaCreate) *EntityReplicaCreateBulk {
+	return &EntityReplicaCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *EntityReplicaClient) MapCreateBulk(slice any, setFunc func(*EntityReplicaCreate, int)) *EntityReplicaCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &EntityReplicaCreateBulk{err: fmt.Errorf("calling to EntityReplicaClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*EntityReplicaCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &EntityReplicaCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for EntityReplica.
+func (c *EntityReplicaClient) Update() *EntityReplicaUpdate {
+	mutation := newEntityReplicaMutation(c.config, OpUpdate)
+	return &EntityReplicaUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *EntityReplicaClient) UpdateOne(er *EntityReplica) *EntityReplicaUpdateOne {
+	mutation := newEntityReplicaMutation(c.config, OpUpdateOne, withEntityReplica(er))
+	return &EntityReplicaUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *EntityReplicaClient) UpdateOneID(id int) *EntityReplicaUpdateOne {
+	mutation := newEntityReplicaMutation(c.config, OpUpdateOne, withEntityReplicaID(id))
+	return &EntityReplicaUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for EntityReplica.
+func (c *EntityReplicaClient) Delete() *EntityReplicaDelete {
+	mutation := newEntityReplicaMutation(c.config, OpDelete)
+	return &EntityReplicaDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *EntityReplicaClient) DeleteOne(er *EntityReplica) *EntityReplicaDeleteOne {
+	return c.DeleteOneID(er.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *EntityReplicaClient) DeleteOneID(id int) *EntityReplicaDeleteOne {
+	builder := c.Delete().Where(entityreplica.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &EntityReplicaDeleteOne{builder}
+}
+
+// Query returns a query builder for EntityReplica.
+func (c *EntityReplicaClient) Query() *EntityReplicaQuery {
+	return &EntityReplicaQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeEntityReplica},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a EntityReplica entity by its id.
+func (c *EntityReplicaClient) Get(ctx context.Context, id int) (*EntityReplica, error) {
+	return c.Query().Where(entityreplica.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *EntityReplicaClient) GetX(ctx context.Context, id int) *EntityReplica {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryEntity queries the entity edge of a EntityReplica.
+func (c *EntityReplicaClient) QueryEntity(er *EntityReplica) *EntityQuery {
+	query := (&EntityClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := er.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityreplica.Table, entityreplica.FieldID, id),
+			sqlgraph.To(entity.Table, entity.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, entityreplica.EntityTable, entityreplica.EntityColumn),
+		)
+		fromV = sqlgraph.Neighbors(er.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryStoragePolicy queries the storage_policy edge of a EntityReplica.
+func (c *EntityReplicaClient) QueryStoragePolicy(er *EntityReplica) *StoragePolicyQuery {
+	query := (&StoragePolicyClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := er.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityreplica.Table, entityreplica.FieldID, id),
+			sqlgraph.To(storagepolicy.Table, storagepolicy.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, entityreplica.StoragePolicyTable, entityreplica.StoragePolicyColumn),
+		)
+		fromV = sqlgraph.Neighbors(er.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *EntityReplicaClient) Hooks() []Hook {
+	hooks := c.hooks.EntityReplica
+	return append(hooks[:len(hooks):len(hooks)], entityreplica.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *EntityReplicaClient) Interceptors() []Interceptor {
+	inters := c.inters.EntityReplica
+	return append(inters[:len(inters):len(inters)], entityreplica.Interceptors[:]...)
+}
+
+func (c *EntityReplicaClient) mutate(ctx context.Context, m *EntityReplicaMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&EntityReplicaCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&EntityReplicaUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&EntityReplicaUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&EntityReplicaDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown EntityReplica mutation op: %q", m.Op())
 	}
 }
 
@@ -3120,6 +3311,22 @@ func (c *StoragePolicyClient) QueryEntities(sp *StoragePolicy) *EntityQuery {
 	return query
 }
 
+// QueryEntityReplicas queries the entity_replicas edge of a StoragePolicy.
+func (c *StoragePolicyClient) QueryEntityReplicas(sp *StoragePolicy) *EntityReplicaQuery {
+	query := (&EntityReplicaClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := sp.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(storagepolicy.Table, storagepolicy.FieldID, id),
+			sqlgraph.To(entityreplica.Table, entityreplica.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, storagepolicy.EntityReplicasTable, storagepolicy.EntityReplicasColumn),
+		)
+		fromV = sqlgraph.Neighbors(sp.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // QueryNode queries the node edge of a StoragePolicy.
 func (c *StoragePolicyClient) QueryNode(sp *StoragePolicy) *NodeQuery {
 	query := (&NodeClient{config: c.config}).Query()
@@ -3596,12 +3803,12 @@ func (c *UserClient) mutate(ctx context.Context, m *UserMutation) (Value, error)
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		Activity, DavAccount, DirectLink, Entity, File, FsEvent, Group,
+		Activity, DavAccount, DirectLink, Entity, EntityReplica, File, FsEvent, Group,
 		GroupStoragePolicy, Metadata, Node, OAuthClient, OAuthGrant, Passkey,
 		RetainedObject, Setting, Share, StoragePolicy, Task, User []ent.Hook
 	}
 	inters struct {
-		Activity, DavAccount, DirectLink, Entity, File, FsEvent, Group,
+		Activity, DavAccount, DirectLink, Entity, EntityReplica, File, FsEvent, Group,
 		GroupStoragePolicy, Metadata, Node, OAuthClient, OAuthGrant, Passkey,
 		RetainedObject, Setting, Share, StoragePolicy, Task, User []ent.Interceptor
 	}

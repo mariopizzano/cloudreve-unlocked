@@ -9,6 +9,7 @@ import (
 	"github.com/cloudreve/Cloudreve/v4/ent/davaccount"
 	"github.com/cloudreve/Cloudreve/v4/ent/directlink"
 	"github.com/cloudreve/Cloudreve/v4/ent/entity"
+	"github.com/cloudreve/Cloudreve/v4/ent/entityreplica"
 	"github.com/cloudreve/Cloudreve/v4/ent/file"
 	"github.com/cloudreve/Cloudreve/v4/ent/fsevent"
 	"github.com/cloudreve/Cloudreve/v4/ent/group"
@@ -126,6 +127,33 @@ func init() {
 	entityDescReferenceCount := entityFields[3].Descriptor()
 	// entity.DefaultReferenceCount holds the default value on creation for the reference_count field.
 	entity.DefaultReferenceCount = entityDescReferenceCount.Default.(int)
+	entityreplicaMixin := schema.EntityReplica{}.Mixin()
+	entityreplicaMixinHooks0 := entityreplicaMixin[0].Hooks()
+	entityreplica.Hooks[0] = entityreplicaMixinHooks0[0]
+	entityreplicaMixinInters0 := entityreplicaMixin[0].Interceptors()
+	entityreplica.Interceptors[0] = entityreplicaMixinInters0[0]
+	entityreplicaMixinFields0 := entityreplicaMixin[0].Fields()
+	_ = entityreplicaMixinFields0
+	entityreplicaFields := schema.EntityReplica{}.Fields()
+	_ = entityreplicaFields
+	// entityreplicaDescCreatedAt is the schema descriptor for created_at field.
+	entityreplicaDescCreatedAt := entityreplicaMixinFields0[0].Descriptor()
+	// entityreplica.DefaultCreatedAt holds the default value on creation for the created_at field.
+	entityreplica.DefaultCreatedAt = entityreplicaDescCreatedAt.Default.(func() time.Time)
+	// entityreplicaDescUpdatedAt is the schema descriptor for updated_at field.
+	entityreplicaDescUpdatedAt := entityreplicaMixinFields0[1].Descriptor()
+	// entityreplica.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	entityreplica.DefaultUpdatedAt = entityreplicaDescUpdatedAt.Default.(func() time.Time)
+	// entityreplica.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	entityreplica.UpdateDefaultUpdatedAt = entityreplicaDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// entityreplicaDescStatus is the schema descriptor for status field.
+	entityreplicaDescStatus := entityreplicaFields[5].Descriptor()
+	// entityreplica.DefaultStatus holds the default value on creation for the status field.
+	entityreplica.DefaultStatus = entityreplicaDescStatus.Default.(int)
+	// entityreplicaDescAttempts is the schema descriptor for attempts field.
+	entityreplicaDescAttempts := entityreplicaFields[6].Descriptor()
+	// entityreplica.DefaultAttempts holds the default value on creation for the attempts field.
+	entityreplica.DefaultAttempts = entityreplicaDescAttempts.Default.(int)
 	fileHooks := schema.File{}.Hooks()
 	file.Hooks[0] = fileHooks[0]
 	fileFields := schema.File{}.Fields()

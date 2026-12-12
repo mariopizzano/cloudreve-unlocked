@@ -40,6 +40,9 @@ func InitializeDBClient(l logging.Logger,
 		l.Info("Database schema is up to date.")
 		// Apply additive schema changes introduced by this fork even when the
 		// upstream database version marker is already present.
+		if err := migrateEntityReplicas(client, ctx); err != nil {
+			return nil, fmt.Errorf("failed to migrate additive entity replicas schema: %w", err)
+		}
 		if err := migrateRetainedObjects(client, ctx); err != nil {
 			return nil, fmt.Errorf("failed to migrate additive schema: %w", err)
 		}

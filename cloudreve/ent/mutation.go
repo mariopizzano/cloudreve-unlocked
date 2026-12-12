@@ -15,6 +15,7 @@ import (
 	"github.com/cloudreve/Cloudreve/v4/ent/davaccount"
 	"github.com/cloudreve/Cloudreve/v4/ent/directlink"
 	"github.com/cloudreve/Cloudreve/v4/ent/entity"
+	"github.com/cloudreve/Cloudreve/v4/ent/entityreplica"
 	"github.com/cloudreve/Cloudreve/v4/ent/file"
 	"github.com/cloudreve/Cloudreve/v4/ent/fsevent"
 	"github.com/cloudreve/Cloudreve/v4/ent/group"
@@ -50,6 +51,7 @@ const (
 	TypeDavAccount         = "DavAccount"
 	TypeDirectLink         = "DirectLink"
 	TypeEntity             = "Entity"
+	TypeEntityReplica      = "EntityReplica"
 	TypeFile               = "File"
 	TypeFsEvent            = "FsEvent"
 	TypeGroup              = "Group"
@@ -2817,6 +2819,9 @@ type EntityMutation struct {
 	cleareduser           bool
 	storage_policy        *int
 	clearedstorage_policy bool
+	replicas              map[int]struct{}
+	removedreplicas       map[int]struct{}
+	clearedreplicas       bool
 	done                  bool
 	oldValue              func(context.Context) (*Entity, error)
 	predicates            []predicate.Entity
@@ -3562,6 +3567,60 @@ func (m *EntityMutation) ResetStoragePolicy() {
 	m.clearedstorage_policy = false
 }
 
+// AddReplicaIDs adds the "replicas" edge to the EntityReplica entity by ids.
+func (m *EntityMutation) AddReplicaIDs(ids ...int) {
+	if m.replicas == nil {
+		m.replicas = make(map[int]struct{})
+	}
+	for i := range ids {
+		m.replicas[ids[i]] = struct{}{}
+	}
+}
+
+// ClearReplicas clears the "replicas" edge to the EntityReplica entity.
+func (m *EntityMutation) ClearReplicas() {
+	m.clearedreplicas = true
+}
+
+// ReplicasCleared reports if the "replicas" edge to the EntityReplica entity was cleared.
+func (m *EntityMutation) ReplicasCleared() bool {
+	return m.clearedreplicas
+}
+
+// RemoveReplicaIDs removes the "replicas" edge to the EntityReplica entity by IDs.
+func (m *EntityMutation) RemoveReplicaIDs(ids ...int) {
+	if m.removedreplicas == nil {
+		m.removedreplicas = make(map[int]struct{})
+	}
+	for i := range ids {
+		delete(m.replicas, ids[i])
+		m.removedreplicas[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedReplicas returns the removed IDs of the "replicas" edge to the EntityReplica entity.
+func (m *EntityMutation) RemovedReplicasIDs() (ids []int) {
+	for id := range m.removedreplicas {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ReplicasIDs returns the "replicas" edge IDs in the mutation.
+func (m *EntityMutation) ReplicasIDs() (ids []int) {
+	for id := range m.replicas {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetReplicas resets all changes to the "replicas" edge.
+func (m *EntityMutation) ResetReplicas() {
+	m.replicas = nil
+	m.clearedreplicas = false
+	m.removedreplicas = nil
+}
+
 // Where appends a list predicates to the EntityMutation builder.
 func (m *EntityMutation) Where(ps ...predicate.Entity) {
 	m.predicates = append(m.predicates, ps...)
@@ -3931,7 +3990,7 @@ func (m *EntityMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *EntityMutation) AddedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	if m.file != nil {
 		edges = append(edges, entity.EdgeFile)
 	}
@@ -3940,6 +3999,9 @@ func (m *EntityMutation) AddedEdges() []string {
 	}
 	if m.storage_policy != nil {
 		edges = append(edges, entity.EdgeStoragePolicy)
+	}
+	if m.replicas != nil {
+		edges = append(edges, entity.EdgeReplicas)
 	}
 	return edges
 }
@@ -3962,15 +4024,24 @@ func (m *EntityMutation) AddedIDs(name string) []ent.Value {
 		if id := m.storage_policy; id != nil {
 			return []ent.Value{*id}
 		}
+	case entity.EdgeReplicas:
+		ids := make([]ent.Value, 0, len(m.replicas))
+		for id := range m.replicas {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *EntityMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	if m.removedfile != nil {
 		edges = append(edges, entity.EdgeFile)
+	}
+	if m.removedreplicas != nil {
+		edges = append(edges, entity.EdgeReplicas)
 	}
 	return edges
 }
@@ -3985,13 +4056,19 @@ func (m *EntityMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case entity.EdgeReplicas:
+		ids := make([]ent.Value, 0, len(m.removedreplicas))
+		for id := range m.removedreplicas {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *EntityMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	if m.clearedfile {
 		edges = append(edges, entity.EdgeFile)
 	}
@@ -4000,6 +4077,9 @@ func (m *EntityMutation) ClearedEdges() []string {
 	}
 	if m.clearedstorage_policy {
 		edges = append(edges, entity.EdgeStoragePolicy)
+	}
+	if m.clearedreplicas {
+		edges = append(edges, entity.EdgeReplicas)
 	}
 	return edges
 }
@@ -4014,6 +4094,8 @@ func (m *EntityMutation) EdgeCleared(name string) bool {
 		return m.cleareduser
 	case entity.EdgeStoragePolicy:
 		return m.clearedstorage_policy
+	case entity.EdgeReplicas:
+		return m.clearedreplicas
 	}
 	return false
 }
@@ -4045,8 +4127,1212 @@ func (m *EntityMutation) ResetEdge(name string) error {
 	case entity.EdgeStoragePolicy:
 		m.ResetStoragePolicy()
 		return nil
+	case entity.EdgeReplicas:
+		m.ResetReplicas()
+		return nil
 	}
 	return fmt.Errorf("unknown Entity edge %s", name)
+}
+
+// EntityReplicaMutation represents an operation that mutates the EntityReplica nodes in the graph.
+type EntityReplicaMutation struct {
+	config
+	op                    Op
+	typ                   string
+	id                    *int
+	created_at            *time.Time
+	updated_at            *time.Time
+	deleted_at            *time.Time
+	source                *string
+	size                  *int64
+	addsize               *int64
+	props                 **types.EntityProps
+	status                *int
+	addstatus             *int
+	attempts              *int
+	addattempts           *int
+	last_error            *string
+	verified_at           *time.Time
+	clearedFields         map[string]struct{}
+	entity                *int
+	clearedentity         bool
+	storage_policy        *int
+	clearedstorage_policy bool
+	done                  bool
+	oldValue              func(context.Context) (*EntityReplica, error)
+	predicates            []predicate.EntityReplica
+}
+
+var _ ent.Mutation = (*EntityReplicaMutation)(nil)
+
+// entityreplicaOption allows management of the mutation configuration using functional options.
+type entityreplicaOption func(*EntityReplicaMutation)
+
+// newEntityReplicaMutation creates new mutation for the EntityReplica entity.
+func newEntityReplicaMutation(c config, op Op, opts ...entityreplicaOption) *EntityReplicaMutation {
+	m := &EntityReplicaMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeEntityReplica,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withEntityReplicaID sets the ID field of the mutation.
+func withEntityReplicaID(id int) entityreplicaOption {
+	return func(m *EntityReplicaMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *EntityReplica
+		)
+		m.oldValue = func(ctx context.Context) (*EntityReplica, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().EntityReplica.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withEntityReplica sets the old EntityReplica of the mutation.
+func withEntityReplica(node *EntityReplica) entityreplicaOption {
+	return func(m *EntityReplicaMutation) {
+		m.oldValue = func(context.Context) (*EntityReplica, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m EntityReplicaMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m EntityReplicaMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *EntityReplicaMutation) ID() (id int, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *EntityReplicaMutation) IDs(ctx context.Context) ([]int, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().EntityReplica.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *EntityReplicaMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *EntityReplicaMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the EntityReplica entity.
+// If the EntityReplica object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityReplicaMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *EntityReplicaMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *EntityReplicaMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *EntityReplicaMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the EntityReplica entity.
+// If the EntityReplica object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityReplicaMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *EntityReplicaMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetDeletedAt sets the "deleted_at" field.
+func (m *EntityReplicaMutation) SetDeletedAt(t time.Time) {
+	m.deleted_at = &t
+}
+
+// DeletedAt returns the value of the "deleted_at" field in the mutation.
+func (m *EntityReplicaMutation) DeletedAt() (r time.Time, exists bool) {
+	v := m.deleted_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeletedAt returns the old "deleted_at" field's value of the EntityReplica entity.
+// If the EntityReplica object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityReplicaMutation) OldDeletedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeletedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeletedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeletedAt: %w", err)
+	}
+	return oldValue.DeletedAt, nil
+}
+
+// ClearDeletedAt clears the value of the "deleted_at" field.
+func (m *EntityReplicaMutation) ClearDeletedAt() {
+	m.deleted_at = nil
+	m.clearedFields[entityreplica.FieldDeletedAt] = struct{}{}
+}
+
+// DeletedAtCleared returns if the "deleted_at" field was cleared in this mutation.
+func (m *EntityReplicaMutation) DeletedAtCleared() bool {
+	_, ok := m.clearedFields[entityreplica.FieldDeletedAt]
+	return ok
+}
+
+// ResetDeletedAt resets all changes to the "deleted_at" field.
+func (m *EntityReplicaMutation) ResetDeletedAt() {
+	m.deleted_at = nil
+	delete(m.clearedFields, entityreplica.FieldDeletedAt)
+}
+
+// SetEntityID sets the "entity_id" field.
+func (m *EntityReplicaMutation) SetEntityID(i int) {
+	m.entity = &i
+}
+
+// EntityID returns the value of the "entity_id" field in the mutation.
+func (m *EntityReplicaMutation) EntityID() (r int, exists bool) {
+	v := m.entity
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEntityID returns the old "entity_id" field's value of the EntityReplica entity.
+// If the EntityReplica object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityReplicaMutation) OldEntityID(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEntityID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEntityID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEntityID: %w", err)
+	}
+	return oldValue.EntityID, nil
+}
+
+// ResetEntityID resets all changes to the "entity_id" field.
+func (m *EntityReplicaMutation) ResetEntityID() {
+	m.entity = nil
+}
+
+// SetStoragePolicyID sets the "storage_policy_id" field.
+func (m *EntityReplicaMutation) SetStoragePolicyID(i int) {
+	m.storage_policy = &i
+}
+
+// StoragePolicyID returns the value of the "storage_policy_id" field in the mutation.
+func (m *EntityReplicaMutation) StoragePolicyID() (r int, exists bool) {
+	v := m.storage_policy
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStoragePolicyID returns the old "storage_policy_id" field's value of the EntityReplica entity.
+// If the EntityReplica object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityReplicaMutation) OldStoragePolicyID(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStoragePolicyID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStoragePolicyID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStoragePolicyID: %w", err)
+	}
+	return oldValue.StoragePolicyID, nil
+}
+
+// ResetStoragePolicyID resets all changes to the "storage_policy_id" field.
+func (m *EntityReplicaMutation) ResetStoragePolicyID() {
+	m.storage_policy = nil
+}
+
+// SetSource sets the "source" field.
+func (m *EntityReplicaMutation) SetSource(s string) {
+	m.source = &s
+}
+
+// Source returns the value of the "source" field in the mutation.
+func (m *EntityReplicaMutation) Source() (r string, exists bool) {
+	v := m.source
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSource returns the old "source" field's value of the EntityReplica entity.
+// If the EntityReplica object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityReplicaMutation) OldSource(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSource is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSource requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSource: %w", err)
+	}
+	return oldValue.Source, nil
+}
+
+// ResetSource resets all changes to the "source" field.
+func (m *EntityReplicaMutation) ResetSource() {
+	m.source = nil
+}
+
+// SetSize sets the "size" field.
+func (m *EntityReplicaMutation) SetSize(i int64) {
+	m.size = &i
+	m.addsize = nil
+}
+
+// Size returns the value of the "size" field in the mutation.
+func (m *EntityReplicaMutation) Size() (r int64, exists bool) {
+	v := m.size
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSize returns the old "size" field's value of the EntityReplica entity.
+// If the EntityReplica object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityReplicaMutation) OldSize(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSize is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSize requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSize: %w", err)
+	}
+	return oldValue.Size, nil
+}
+
+// AddSize adds i to the "size" field.
+func (m *EntityReplicaMutation) AddSize(i int64) {
+	if m.addsize != nil {
+		*m.addsize += i
+	} else {
+		m.addsize = &i
+	}
+}
+
+// AddedSize returns the value that was added to the "size" field in this mutation.
+func (m *EntityReplicaMutation) AddedSize() (r int64, exists bool) {
+	v := m.addsize
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetSize resets all changes to the "size" field.
+func (m *EntityReplicaMutation) ResetSize() {
+	m.size = nil
+	m.addsize = nil
+}
+
+// SetProps sets the "props" field.
+func (m *EntityReplicaMutation) SetProps(tp *types.EntityProps) {
+	m.props = &tp
+}
+
+// Props returns the value of the "props" field in the mutation.
+func (m *EntityReplicaMutation) Props() (r *types.EntityProps, exists bool) {
+	v := m.props
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProps returns the old "props" field's value of the EntityReplica entity.
+// If the EntityReplica object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityReplicaMutation) OldProps(ctx context.Context) (v *types.EntityProps, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProps is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProps requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProps: %w", err)
+	}
+	return oldValue.Props, nil
+}
+
+// ClearProps clears the value of the "props" field.
+func (m *EntityReplicaMutation) ClearProps() {
+	m.props = nil
+	m.clearedFields[entityreplica.FieldProps] = struct{}{}
+}
+
+// PropsCleared returns if the "props" field was cleared in this mutation.
+func (m *EntityReplicaMutation) PropsCleared() bool {
+	_, ok := m.clearedFields[entityreplica.FieldProps]
+	return ok
+}
+
+// ResetProps resets all changes to the "props" field.
+func (m *EntityReplicaMutation) ResetProps() {
+	m.props = nil
+	delete(m.clearedFields, entityreplica.FieldProps)
+}
+
+// SetStatus sets the "status" field.
+func (m *EntityReplicaMutation) SetStatus(i int) {
+	m.status = &i
+	m.addstatus = nil
+}
+
+// Status returns the value of the "status" field in the mutation.
+func (m *EntityReplicaMutation) Status() (r int, exists bool) {
+	v := m.status
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStatus returns the old "status" field's value of the EntityReplica entity.
+// If the EntityReplica object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityReplicaMutation) OldStatus(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStatus is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStatus requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStatus: %w", err)
+	}
+	return oldValue.Status, nil
+}
+
+// AddStatus adds i to the "status" field.
+func (m *EntityReplicaMutation) AddStatus(i int) {
+	if m.addstatus != nil {
+		*m.addstatus += i
+	} else {
+		m.addstatus = &i
+	}
+}
+
+// AddedStatus returns the value that was added to the "status" field in this mutation.
+func (m *EntityReplicaMutation) AddedStatus() (r int, exists bool) {
+	v := m.addstatus
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetStatus resets all changes to the "status" field.
+func (m *EntityReplicaMutation) ResetStatus() {
+	m.status = nil
+	m.addstatus = nil
+}
+
+// SetAttempts sets the "attempts" field.
+func (m *EntityReplicaMutation) SetAttempts(i int) {
+	m.attempts = &i
+	m.addattempts = nil
+}
+
+// Attempts returns the value of the "attempts" field in the mutation.
+func (m *EntityReplicaMutation) Attempts() (r int, exists bool) {
+	v := m.attempts
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAttempts returns the old "attempts" field's value of the EntityReplica entity.
+// If the EntityReplica object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityReplicaMutation) OldAttempts(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAttempts is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAttempts requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAttempts: %w", err)
+	}
+	return oldValue.Attempts, nil
+}
+
+// AddAttempts adds i to the "attempts" field.
+func (m *EntityReplicaMutation) AddAttempts(i int) {
+	if m.addattempts != nil {
+		*m.addattempts += i
+	} else {
+		m.addattempts = &i
+	}
+}
+
+// AddedAttempts returns the value that was added to the "attempts" field in this mutation.
+func (m *EntityReplicaMutation) AddedAttempts() (r int, exists bool) {
+	v := m.addattempts
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetAttempts resets all changes to the "attempts" field.
+func (m *EntityReplicaMutation) ResetAttempts() {
+	m.attempts = nil
+	m.addattempts = nil
+}
+
+// SetLastError sets the "last_error" field.
+func (m *EntityReplicaMutation) SetLastError(s string) {
+	m.last_error = &s
+}
+
+// LastError returns the value of the "last_error" field in the mutation.
+func (m *EntityReplicaMutation) LastError() (r string, exists bool) {
+	v := m.last_error
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLastError returns the old "last_error" field's value of the EntityReplica entity.
+// If the EntityReplica object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityReplicaMutation) OldLastError(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLastError is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLastError requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLastError: %w", err)
+	}
+	return oldValue.LastError, nil
+}
+
+// ClearLastError clears the value of the "last_error" field.
+func (m *EntityReplicaMutation) ClearLastError() {
+	m.last_error = nil
+	m.clearedFields[entityreplica.FieldLastError] = struct{}{}
+}
+
+// LastErrorCleared returns if the "last_error" field was cleared in this mutation.
+func (m *EntityReplicaMutation) LastErrorCleared() bool {
+	_, ok := m.clearedFields[entityreplica.FieldLastError]
+	return ok
+}
+
+// ResetLastError resets all changes to the "last_error" field.
+func (m *EntityReplicaMutation) ResetLastError() {
+	m.last_error = nil
+	delete(m.clearedFields, entityreplica.FieldLastError)
+}
+
+// SetVerifiedAt sets the "verified_at" field.
+func (m *EntityReplicaMutation) SetVerifiedAt(t time.Time) {
+	m.verified_at = &t
+}
+
+// VerifiedAt returns the value of the "verified_at" field in the mutation.
+func (m *EntityReplicaMutation) VerifiedAt() (r time.Time, exists bool) {
+	v := m.verified_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVerifiedAt returns the old "verified_at" field's value of the EntityReplica entity.
+// If the EntityReplica object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityReplicaMutation) OldVerifiedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVerifiedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVerifiedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVerifiedAt: %w", err)
+	}
+	return oldValue.VerifiedAt, nil
+}
+
+// ClearVerifiedAt clears the value of the "verified_at" field.
+func (m *EntityReplicaMutation) ClearVerifiedAt() {
+	m.verified_at = nil
+	m.clearedFields[entityreplica.FieldVerifiedAt] = struct{}{}
+}
+
+// VerifiedAtCleared returns if the "verified_at" field was cleared in this mutation.
+func (m *EntityReplicaMutation) VerifiedAtCleared() bool {
+	_, ok := m.clearedFields[entityreplica.FieldVerifiedAt]
+	return ok
+}
+
+// ResetVerifiedAt resets all changes to the "verified_at" field.
+func (m *EntityReplicaMutation) ResetVerifiedAt() {
+	m.verified_at = nil
+	delete(m.clearedFields, entityreplica.FieldVerifiedAt)
+}
+
+// ClearEntity clears the "entity" edge to the Entity entity.
+func (m *EntityReplicaMutation) ClearEntity() {
+	m.clearedentity = true
+	m.clearedFields[entityreplica.FieldEntityID] = struct{}{}
+}
+
+// EntityCleared reports if the "entity" edge to the Entity entity was cleared.
+func (m *EntityReplicaMutation) EntityCleared() bool {
+	return m.clearedentity
+}
+
+// EntityIDs returns the "entity" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// EntityID instead. It exists only for internal usage by the builders.
+func (m *EntityReplicaMutation) EntityIDs() (ids []int) {
+	if id := m.entity; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetEntity resets all changes to the "entity" edge.
+func (m *EntityReplicaMutation) ResetEntity() {
+	m.entity = nil
+	m.clearedentity = false
+}
+
+// ClearStoragePolicy clears the "storage_policy" edge to the StoragePolicy entity.
+func (m *EntityReplicaMutation) ClearStoragePolicy() {
+	m.clearedstorage_policy = true
+	m.clearedFields[entityreplica.FieldStoragePolicyID] = struct{}{}
+}
+
+// StoragePolicyCleared reports if the "storage_policy" edge to the StoragePolicy entity was cleared.
+func (m *EntityReplicaMutation) StoragePolicyCleared() bool {
+	return m.clearedstorage_policy
+}
+
+// StoragePolicyIDs returns the "storage_policy" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// StoragePolicyID instead. It exists only for internal usage by the builders.
+func (m *EntityReplicaMutation) StoragePolicyIDs() (ids []int) {
+	if id := m.storage_policy; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetStoragePolicy resets all changes to the "storage_policy" edge.
+func (m *EntityReplicaMutation) ResetStoragePolicy() {
+	m.storage_policy = nil
+	m.clearedstorage_policy = false
+}
+
+// Where appends a list predicates to the EntityReplicaMutation builder.
+func (m *EntityReplicaMutation) Where(ps ...predicate.EntityReplica) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the EntityReplicaMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *EntityReplicaMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.EntityReplica, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *EntityReplicaMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *EntityReplicaMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (EntityReplica).
+func (m *EntityReplicaMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *EntityReplicaMutation) Fields() []string {
+	fields := make([]string, 0, 12)
+	if m.created_at != nil {
+		fields = append(fields, entityreplica.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, entityreplica.FieldUpdatedAt)
+	}
+	if m.deleted_at != nil {
+		fields = append(fields, entityreplica.FieldDeletedAt)
+	}
+	if m.entity != nil {
+		fields = append(fields, entityreplica.FieldEntityID)
+	}
+	if m.storage_policy != nil {
+		fields = append(fields, entityreplica.FieldStoragePolicyID)
+	}
+	if m.source != nil {
+		fields = append(fields, entityreplica.FieldSource)
+	}
+	if m.size != nil {
+		fields = append(fields, entityreplica.FieldSize)
+	}
+	if m.props != nil {
+		fields = append(fields, entityreplica.FieldProps)
+	}
+	if m.status != nil {
+		fields = append(fields, entityreplica.FieldStatus)
+	}
+	if m.attempts != nil {
+		fields = append(fields, entityreplica.FieldAttempts)
+	}
+	if m.last_error != nil {
+		fields = append(fields, entityreplica.FieldLastError)
+	}
+	if m.verified_at != nil {
+		fields = append(fields, entityreplica.FieldVerifiedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *EntityReplicaMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case entityreplica.FieldCreatedAt:
+		return m.CreatedAt()
+	case entityreplica.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case entityreplica.FieldDeletedAt:
+		return m.DeletedAt()
+	case entityreplica.FieldEntityID:
+		return m.EntityID()
+	case entityreplica.FieldStoragePolicyID:
+		return m.StoragePolicyID()
+	case entityreplica.FieldSource:
+		return m.Source()
+	case entityreplica.FieldSize:
+		return m.Size()
+	case entityreplica.FieldProps:
+		return m.Props()
+	case entityreplica.FieldStatus:
+		return m.Status()
+	case entityreplica.FieldAttempts:
+		return m.Attempts()
+	case entityreplica.FieldLastError:
+		return m.LastError()
+	case entityreplica.FieldVerifiedAt:
+		return m.VerifiedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *EntityReplicaMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case entityreplica.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case entityreplica.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case entityreplica.FieldDeletedAt:
+		return m.OldDeletedAt(ctx)
+	case entityreplica.FieldEntityID:
+		return m.OldEntityID(ctx)
+	case entityreplica.FieldStoragePolicyID:
+		return m.OldStoragePolicyID(ctx)
+	case entityreplica.FieldSource:
+		return m.OldSource(ctx)
+	case entityreplica.FieldSize:
+		return m.OldSize(ctx)
+	case entityreplica.FieldProps:
+		return m.OldProps(ctx)
+	case entityreplica.FieldStatus:
+		return m.OldStatus(ctx)
+	case entityreplica.FieldAttempts:
+		return m.OldAttempts(ctx)
+	case entityreplica.FieldLastError:
+		return m.OldLastError(ctx)
+	case entityreplica.FieldVerifiedAt:
+		return m.OldVerifiedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown EntityReplica field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *EntityReplicaMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case entityreplica.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case entityreplica.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case entityreplica.FieldDeletedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeletedAt(v)
+		return nil
+	case entityreplica.FieldEntityID:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEntityID(v)
+		return nil
+	case entityreplica.FieldStoragePolicyID:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStoragePolicyID(v)
+		return nil
+	case entityreplica.FieldSource:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSource(v)
+		return nil
+	case entityreplica.FieldSize:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSize(v)
+		return nil
+	case entityreplica.FieldProps:
+		v, ok := value.(*types.EntityProps)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProps(v)
+		return nil
+	case entityreplica.FieldStatus:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStatus(v)
+		return nil
+	case entityreplica.FieldAttempts:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAttempts(v)
+		return nil
+	case entityreplica.FieldLastError:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLastError(v)
+		return nil
+	case entityreplica.FieldVerifiedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVerifiedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown EntityReplica field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *EntityReplicaMutation) AddedFields() []string {
+	var fields []string
+	if m.addsize != nil {
+		fields = append(fields, entityreplica.FieldSize)
+	}
+	if m.addstatus != nil {
+		fields = append(fields, entityreplica.FieldStatus)
+	}
+	if m.addattempts != nil {
+		fields = append(fields, entityreplica.FieldAttempts)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *EntityReplicaMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case entityreplica.FieldSize:
+		return m.AddedSize()
+	case entityreplica.FieldStatus:
+		return m.AddedStatus()
+	case entityreplica.FieldAttempts:
+		return m.AddedAttempts()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *EntityReplicaMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case entityreplica.FieldSize:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSize(v)
+		return nil
+	case entityreplica.FieldStatus:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddStatus(v)
+		return nil
+	case entityreplica.FieldAttempts:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAttempts(v)
+		return nil
+	}
+	return fmt.Errorf("unknown EntityReplica numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *EntityReplicaMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(entityreplica.FieldDeletedAt) {
+		fields = append(fields, entityreplica.FieldDeletedAt)
+	}
+	if m.FieldCleared(entityreplica.FieldProps) {
+		fields = append(fields, entityreplica.FieldProps)
+	}
+	if m.FieldCleared(entityreplica.FieldLastError) {
+		fields = append(fields, entityreplica.FieldLastError)
+	}
+	if m.FieldCleared(entityreplica.FieldVerifiedAt) {
+		fields = append(fields, entityreplica.FieldVerifiedAt)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *EntityReplicaMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *EntityReplicaMutation) ClearField(name string) error {
+	switch name {
+	case entityreplica.FieldDeletedAt:
+		m.ClearDeletedAt()
+		return nil
+	case entityreplica.FieldProps:
+		m.ClearProps()
+		return nil
+	case entityreplica.FieldLastError:
+		m.ClearLastError()
+		return nil
+	case entityreplica.FieldVerifiedAt:
+		m.ClearVerifiedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown EntityReplica nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *EntityReplicaMutation) ResetField(name string) error {
+	switch name {
+	case entityreplica.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case entityreplica.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case entityreplica.FieldDeletedAt:
+		m.ResetDeletedAt()
+		return nil
+	case entityreplica.FieldEntityID:
+		m.ResetEntityID()
+		return nil
+	case entityreplica.FieldStoragePolicyID:
+		m.ResetStoragePolicyID()
+		return nil
+	case entityreplica.FieldSource:
+		m.ResetSource()
+		return nil
+	case entityreplica.FieldSize:
+		m.ResetSize()
+		return nil
+	case entityreplica.FieldProps:
+		m.ResetProps()
+		return nil
+	case entityreplica.FieldStatus:
+		m.ResetStatus()
+		return nil
+	case entityreplica.FieldAttempts:
+		m.ResetAttempts()
+		return nil
+	case entityreplica.FieldLastError:
+		m.ResetLastError()
+		return nil
+	case entityreplica.FieldVerifiedAt:
+		m.ResetVerifiedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown EntityReplica field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *EntityReplicaMutation) AddedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.entity != nil {
+		edges = append(edges, entityreplica.EdgeEntity)
+	}
+	if m.storage_policy != nil {
+		edges = append(edges, entityreplica.EdgeStoragePolicy)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *EntityReplicaMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case entityreplica.EdgeEntity:
+		if id := m.entity; id != nil {
+			return []ent.Value{*id}
+		}
+	case entityreplica.EdgeStoragePolicy:
+		if id := m.storage_policy; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *EntityReplicaMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 2)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *EntityReplicaMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *EntityReplicaMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.clearedentity {
+		edges = append(edges, entityreplica.EdgeEntity)
+	}
+	if m.clearedstorage_policy {
+		edges = append(edges, entityreplica.EdgeStoragePolicy)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *EntityReplicaMutation) EdgeCleared(name string) bool {
+	switch name {
+	case entityreplica.EdgeEntity:
+		return m.clearedentity
+	case entityreplica.EdgeStoragePolicy:
+		return m.clearedstorage_policy
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *EntityReplicaMutation) ClearEdge(name string) error {
+	switch name {
+	case entityreplica.EdgeEntity:
+		m.ClearEntity()
+		return nil
+	case entityreplica.EdgeStoragePolicy:
+		m.ClearStoragePolicy()
+		return nil
+	}
+	return fmt.Errorf("unknown EntityReplica unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *EntityReplicaMutation) ResetEdge(name string) error {
+	switch name {
+	case entityreplica.EdgeEntity:
+		m.ResetEntity()
+		return nil
+	case entityreplica.EdgeStoragePolicy:
+		m.ResetStoragePolicy()
+		return nil
+	}
+	return fmt.Errorf("unknown EntityReplica edge %s", name)
 }
 
 // FileMutation represents an operation that mutates the File nodes in the graph.
@@ -4066,6 +5352,8 @@ type FileMutation struct {
 	addprimary_entity       *int
 	is_symbolic             *bool
 	props                   **types.FileProps
+	mirror_policies         *[]int
+	appendmirror_policies   []int
 	clearedFields           map[string]struct{}
 	owner                   *int
 	clearedowner            bool
@@ -4700,6 +5988,71 @@ func (m *FileMutation) ResetStoragePolicyFiles() {
 	delete(m.clearedFields, file.FieldStoragePolicyFiles)
 }
 
+// SetMirrorPolicies sets the "mirror_policies" field.
+func (m *FileMutation) SetMirrorPolicies(i []int) {
+	m.mirror_policies = &i
+	m.appendmirror_policies = nil
+}
+
+// MirrorPolicies returns the value of the "mirror_policies" field in the mutation.
+func (m *FileMutation) MirrorPolicies() (r []int, exists bool) {
+	v := m.mirror_policies
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMirrorPolicies returns the old "mirror_policies" field's value of the File entity.
+// If the File object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FileMutation) OldMirrorPolicies(ctx context.Context) (v []int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMirrorPolicies is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMirrorPolicies requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMirrorPolicies: %w", err)
+	}
+	return oldValue.MirrorPolicies, nil
+}
+
+// AppendMirrorPolicies adds i to the "mirror_policies" field.
+func (m *FileMutation) AppendMirrorPolicies(i []int) {
+	m.appendmirror_policies = append(m.appendmirror_policies, i...)
+}
+
+// AppendedMirrorPolicies returns the list of values that were appended to the "mirror_policies" field in this mutation.
+func (m *FileMutation) AppendedMirrorPolicies() ([]int, bool) {
+	if len(m.appendmirror_policies) == 0 {
+		return nil, false
+	}
+	return m.appendmirror_policies, true
+}
+
+// ClearMirrorPolicies clears the value of the "mirror_policies" field.
+func (m *FileMutation) ClearMirrorPolicies() {
+	m.mirror_policies = nil
+	m.appendmirror_policies = nil
+	m.clearedFields[file.FieldMirrorPolicies] = struct{}{}
+}
+
+// MirrorPoliciesCleared returns if the "mirror_policies" field was cleared in this mutation.
+func (m *FileMutation) MirrorPoliciesCleared() bool {
+	_, ok := m.clearedFields[file.FieldMirrorPolicies]
+	return ok
+}
+
+// ResetMirrorPolicies resets all changes to the "mirror_policies" field.
+func (m *FileMutation) ResetMirrorPolicies() {
+	m.mirror_policies = nil
+	m.appendmirror_policies = nil
+	delete(m.clearedFields, file.FieldMirrorPolicies)
+}
+
 // ClearOwner clears the "owner" edge to the User entity.
 func (m *FileMutation) ClearOwner() {
 	m.clearedowner = true
@@ -5111,7 +6464,7 @@ func (m *FileMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *FileMutation) Fields() []string {
-	fields := make([]string, 0, 11)
+	fields := make([]string, 0, 12)
 	if m.created_at != nil {
 		fields = append(fields, file.FieldCreatedAt)
 	}
@@ -5145,6 +6498,9 @@ func (m *FileMutation) Fields() []string {
 	if m.storage_policies != nil {
 		fields = append(fields, file.FieldStoragePolicyFiles)
 	}
+	if m.mirror_policies != nil {
+		fields = append(fields, file.FieldMirrorPolicies)
+	}
 	return fields
 }
 
@@ -5175,6 +6531,8 @@ func (m *FileMutation) Field(name string) (ent.Value, bool) {
 		return m.Props()
 	case file.FieldStoragePolicyFiles:
 		return m.StoragePolicyFiles()
+	case file.FieldMirrorPolicies:
+		return m.MirrorPolicies()
 	}
 	return nil, false
 }
@@ -5206,6 +6564,8 @@ func (m *FileMutation) OldField(ctx context.Context, name string) (ent.Value, er
 		return m.OldProps(ctx)
 	case file.FieldStoragePolicyFiles:
 		return m.OldStoragePolicyFiles(ctx)
+	case file.FieldMirrorPolicies:
+		return m.OldMirrorPolicies(ctx)
 	}
 	return nil, fmt.Errorf("unknown File field %s", name)
 }
@@ -5292,6 +6652,13 @@ func (m *FileMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetStoragePolicyFiles(v)
 		return nil
+	case file.FieldMirrorPolicies:
+		v, ok := value.([]int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMirrorPolicies(v)
+		return nil
 	}
 	return fmt.Errorf("unknown File field %s", name)
 }
@@ -5373,6 +6740,9 @@ func (m *FileMutation) ClearedFields() []string {
 	if m.FieldCleared(file.FieldStoragePolicyFiles) {
 		fields = append(fields, file.FieldStoragePolicyFiles)
 	}
+	if m.FieldCleared(file.FieldMirrorPolicies) {
+		fields = append(fields, file.FieldMirrorPolicies)
+	}
 	return fields
 }
 
@@ -5398,6 +6768,9 @@ func (m *FileMutation) ClearField(name string) error {
 		return nil
 	case file.FieldStoragePolicyFiles:
 		m.ClearStoragePolicyFiles()
+		return nil
+	case file.FieldMirrorPolicies:
+		m.ClearMirrorPolicies()
 		return nil
 	}
 	return fmt.Errorf("unknown File nullable field %s", name)
@@ -5439,6 +6812,9 @@ func (m *FileMutation) ResetField(name string) error {
 		return nil
 	case file.FieldStoragePolicyFiles:
 		m.ResetStoragePolicyFiles()
+		return nil
+	case file.FieldMirrorPolicies:
+		m.ResetMirrorPolicies()
 		return nil
 	}
 	return fmt.Errorf("unknown File field %s", name)
@@ -15693,6 +17069,9 @@ type StoragePolicyMutation struct {
 	entities                 map[int]struct{}
 	removedentities          map[int]struct{}
 	clearedentities          bool
+	entity_replicas          map[int]struct{}
+	removedentity_replicas   map[int]struct{}
+	clearedentity_replicas   bool
 	node                     *int
 	clearednode              bool
 	done                     bool
@@ -16718,6 +18097,60 @@ func (m *StoragePolicyMutation) ResetEntities() {
 	m.removedentities = nil
 }
 
+// AddEntityReplicaIDs adds the "entity_replicas" edge to the EntityReplica entity by ids.
+func (m *StoragePolicyMutation) AddEntityReplicaIDs(ids ...int) {
+	if m.entity_replicas == nil {
+		m.entity_replicas = make(map[int]struct{})
+	}
+	for i := range ids {
+		m.entity_replicas[ids[i]] = struct{}{}
+	}
+}
+
+// ClearEntityReplicas clears the "entity_replicas" edge to the EntityReplica entity.
+func (m *StoragePolicyMutation) ClearEntityReplicas() {
+	m.clearedentity_replicas = true
+}
+
+// EntityReplicasCleared reports if the "entity_replicas" edge to the EntityReplica entity was cleared.
+func (m *StoragePolicyMutation) EntityReplicasCleared() bool {
+	return m.clearedentity_replicas
+}
+
+// RemoveEntityReplicaIDs removes the "entity_replicas" edge to the EntityReplica entity by IDs.
+func (m *StoragePolicyMutation) RemoveEntityReplicaIDs(ids ...int) {
+	if m.removedentity_replicas == nil {
+		m.removedentity_replicas = make(map[int]struct{})
+	}
+	for i := range ids {
+		delete(m.entity_replicas, ids[i])
+		m.removedentity_replicas[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedEntityReplicas returns the removed IDs of the "entity_replicas" edge to the EntityReplica entity.
+func (m *StoragePolicyMutation) RemovedEntityReplicasIDs() (ids []int) {
+	for id := range m.removedentity_replicas {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// EntityReplicasIDs returns the "entity_replicas" edge IDs in the mutation.
+func (m *StoragePolicyMutation) EntityReplicasIDs() (ids []int) {
+	for id := range m.entity_replicas {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetEntityReplicas resets all changes to the "entity_replicas" edge.
+func (m *StoragePolicyMutation) ResetEntityReplicas() {
+	m.entity_replicas = nil
+	m.clearedentity_replicas = false
+	m.removedentity_replicas = nil
+}
+
 // ClearNode clears the "node" edge to the Node entity.
 func (m *StoragePolicyMutation) ClearNode() {
 	m.clearednode = true
@@ -17200,7 +18633,7 @@ func (m *StoragePolicyMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *StoragePolicyMutation) AddedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 6)
 	if m.groups != nil {
 		edges = append(edges, storagepolicy.EdgeGroups)
 	}
@@ -17212,6 +18645,9 @@ func (m *StoragePolicyMutation) AddedEdges() []string {
 	}
 	if m.entities != nil {
 		edges = append(edges, storagepolicy.EdgeEntities)
+	}
+	if m.entity_replicas != nil {
+		edges = append(edges, storagepolicy.EdgeEntityReplicas)
 	}
 	if m.node != nil {
 		edges = append(edges, storagepolicy.EdgeNode)
@@ -17247,6 +18683,12 @@ func (m *StoragePolicyMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case storagepolicy.EdgeEntityReplicas:
+		ids := make([]ent.Value, 0, len(m.entity_replicas))
+		for id := range m.entity_replicas {
+			ids = append(ids, id)
+		}
+		return ids
 	case storagepolicy.EdgeNode:
 		if id := m.node; id != nil {
 			return []ent.Value{*id}
@@ -17257,7 +18699,7 @@ func (m *StoragePolicyMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *StoragePolicyMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 6)
 	if m.removedgroups != nil {
 		edges = append(edges, storagepolicy.EdgeGroups)
 	}
@@ -17269,6 +18711,9 @@ func (m *StoragePolicyMutation) RemovedEdges() []string {
 	}
 	if m.removedentities != nil {
 		edges = append(edges, storagepolicy.EdgeEntities)
+	}
+	if m.removedentity_replicas != nil {
+		edges = append(edges, storagepolicy.EdgeEntityReplicas)
 	}
 	return edges
 }
@@ -17301,13 +18746,19 @@ func (m *StoragePolicyMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case storagepolicy.EdgeEntityReplicas:
+		ids := make([]ent.Value, 0, len(m.removedentity_replicas))
+		for id := range m.removedentity_replicas {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *StoragePolicyMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 6)
 	if m.clearedgroups {
 		edges = append(edges, storagepolicy.EdgeGroups)
 	}
@@ -17319,6 +18770,9 @@ func (m *StoragePolicyMutation) ClearedEdges() []string {
 	}
 	if m.clearedentities {
 		edges = append(edges, storagepolicy.EdgeEntities)
+	}
+	if m.clearedentity_replicas {
+		edges = append(edges, storagepolicy.EdgeEntityReplicas)
 	}
 	if m.clearednode {
 		edges = append(edges, storagepolicy.EdgeNode)
@@ -17338,6 +18792,8 @@ func (m *StoragePolicyMutation) EdgeCleared(name string) bool {
 		return m.clearedfiles
 	case storagepolicy.EdgeEntities:
 		return m.clearedentities
+	case storagepolicy.EdgeEntityReplicas:
+		return m.clearedentity_replicas
 	case storagepolicy.EdgeNode:
 		return m.clearednode
 	}
@@ -17370,6 +18826,9 @@ func (m *StoragePolicyMutation) ResetEdge(name string) error {
 		return nil
 	case storagepolicy.EdgeEntities:
 		m.ResetEntities()
+		return nil
+	case storagepolicy.EdgeEntityReplicas:
+		m.ResetEntityReplicas()
 		return nil
 	case storagepolicy.EdgeNode:
 		m.ResetNode()

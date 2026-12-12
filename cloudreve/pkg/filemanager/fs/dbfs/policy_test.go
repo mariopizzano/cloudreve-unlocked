@@ -29,3 +29,31 @@ func TestChoosePreferredPolicyKeepsLoadBalanceConfigured(t *testing.T) {
 
 	require.Equal(t, loadBalance, choosePreferredPolicy(nil, loadBalance, groupDefault, nil))
 }
+
+func TestEffectiveMirrorPolicyIDsInheritance(t *testing.T) {
+	root := &File{Model: &ent.File{
+		Type:               int(types.FileTypeFolder),
+		StoragePolicyFiles: 1,
+		MirrorPolicies:     []int{2, 3},
+	}}
+	mid := &File{
+		Model:  &ent.File{Type: int(types.FileTypeFolder)},
+		Parent: root,
+	}
+	file := &File{
+		Model:  &ent.File{Type: int(types.FileTypeFile)},
+		Parent: mid,
+	}
+
+	d := &DBFS{}
+	require.Equal(t, []int{2, 3}, d.getEffectiveMirrorPolicyIDs(file))
+
+	// A folder with its own mount and no mirrors intentionally overrides the parent.
+	mid.Model.StoragePolicyFiles = 5
+	mid.Model.MirrorPolicies = []int{}
+	require.Empty(t, d.getEffectiveMirrorPolicyIDs(file))
+
+	mid.Model.MirrorPolicies = []int{7}
+	require.Equal(t, []int{7}, d.getEffectiveMirrorPolicyIDs(file))
+	require.Equal(t, []int{7}, d.getEffectiveMirrorPolicyIDs(mid))
+}

@@ -43,6 +43,8 @@ const (
 	EdgeUser = "user"
 	// EdgeStoragePolicy holds the string denoting the storage_policy edge name in mutations.
 	EdgeStoragePolicy = "storage_policy"
+	// EdgeReplicas holds the string denoting the replicas edge name in mutations.
+	EdgeReplicas = "replicas"
 	// Table holds the table name of the entity in the database.
 	Table = "entities"
 	// FileTable is the table that holds the file relation/edge. The primary key declared below.
@@ -64,6 +66,13 @@ const (
 	StoragePolicyInverseTable = "storage_policies"
 	// StoragePolicyColumn is the table column denoting the storage_policy relation/edge.
 	StoragePolicyColumn = "storage_policy_entities"
+	// ReplicasTable is the table that holds the replicas relation/edge.
+	ReplicasTable = "entity_replicas"
+	// ReplicasInverseTable is the table name for the EntityReplica entity.
+	// It exists in this package in order to avoid circular dependency with the "entityreplica" package.
+	ReplicasInverseTable = "entity_replicas"
+	// ReplicasColumn is the table column denoting the replicas relation/edge.
+	ReplicasColumn = "entity_id"
 )
 
 // Columns holds all SQL columns for entity fields.
@@ -201,6 +210,20 @@ func ByStoragePolicyField(field string, opts ...sql.OrderTermOption) OrderOption
 		sqlgraph.OrderByNeighborTerms(s, newStoragePolicyStep(), sql.OrderByField(field, opts...))
 	}
 }
+
+// ByReplicasCount orders the results by replicas count.
+func ByReplicasCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newReplicasStep(), opts...)
+	}
+}
+
+// ByReplicas orders the results by replicas terms.
+func ByReplicas(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newReplicasStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
 func newFileStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -220,5 +243,12 @@ func newStoragePolicyStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(StoragePolicyInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2O, true, StoragePolicyTable, StoragePolicyColumn),
+	)
+}
+func newReplicasStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(ReplicasInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, ReplicasTable, ReplicasColumn),
 	)
 }

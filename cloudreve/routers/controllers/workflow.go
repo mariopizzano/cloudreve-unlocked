@@ -42,6 +42,19 @@ func GetTaskPhaseProgress(c *gin.Context) {
 	}
 }
 
+// CreateReplicaBackfill queues redundant copies for existing files.
+func CreateReplicaBackfill(c *gin.Context) {
+	service := ParametersFromContext[*explorer.ReplicateWorkflowService](c, explorer.CreateReplicateParamCtx{})
+	resp, err := service.Replicate(c)
+	if err != nil {
+		c.JSON(200, serializer.Err(c, err))
+		c.Abort()
+		return
+	}
+
+	c.JSON(200, serializer.Response{Data: resp})
+}
+
 func SetDownloadTaskTarget(c *gin.Context) {
 	taskId := hashid.FromContext(c)
 	service := ParametersFromContext[*explorer.SetDownloadFilesService](c, explorer.SetDownloadFilesParamCtx{})

@@ -151,6 +151,12 @@ func (fc *FileCreate) SetNillableStoragePolicyFiles(i *int) *FileCreate {
 	return fc
 }
 
+// SetMirrorPolicies sets the "mirror_policies" field.
+func (fc *FileCreate) SetMirrorPolicies(i []int) *FileCreate {
+	fc.mutation.SetMirrorPolicies(i)
+	return fc
+}
+
 // SetOwner sets the "owner" edge to the User entity.
 func (fc *FileCreate) SetOwner(u *User) *FileCreate {
 	return fc.SetOwnerID(u.ID)
@@ -422,6 +428,10 @@ func (fc *FileCreate) createSpec() (*File, *sqlgraph.CreateSpec) {
 	if value, ok := fc.mutation.Props(); ok {
 		_spec.SetField(file.FieldProps, field.TypeJSON, value)
 		_node.Props = value
+	}
+	if value, ok := fc.mutation.MirrorPolicies(); ok {
+		_spec.SetField(file.FieldMirrorPolicies, field.TypeJSON, value)
+		_node.MirrorPolicies = value
 	}
 	if nodes := fc.mutation.OwnerIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -768,6 +778,24 @@ func (u *FileUpsert) ClearStoragePolicyFiles() *FileUpsert {
 	return u
 }
 
+// SetMirrorPolicies sets the "mirror_policies" field.
+func (u *FileUpsert) SetMirrorPolicies(v []int) *FileUpsert {
+	u.Set(file.FieldMirrorPolicies, v)
+	return u
+}
+
+// UpdateMirrorPolicies sets the "mirror_policies" field to the value that was provided on create.
+func (u *FileUpsert) UpdateMirrorPolicies() *FileUpsert {
+	u.SetExcluded(file.FieldMirrorPolicies)
+	return u
+}
+
+// ClearMirrorPolicies clears the value of the "mirror_policies" field.
+func (u *FileUpsert) ClearMirrorPolicies() *FileUpsert {
+	u.SetNull(file.FieldMirrorPolicies)
+	return u
+}
+
 // UpdateNewValues updates the mutable fields using the new values that were set on create.
 // Using this option is equivalent to using:
 //
@@ -999,6 +1027,27 @@ func (u *FileUpsertOne) UpdateStoragePolicyFiles() *FileUpsertOne {
 func (u *FileUpsertOne) ClearStoragePolicyFiles() *FileUpsertOne {
 	return u.Update(func(s *FileUpsert) {
 		s.ClearStoragePolicyFiles()
+	})
+}
+
+// SetMirrorPolicies sets the "mirror_policies" field.
+func (u *FileUpsertOne) SetMirrorPolicies(v []int) *FileUpsertOne {
+	return u.Update(func(s *FileUpsert) {
+		s.SetMirrorPolicies(v)
+	})
+}
+
+// UpdateMirrorPolicies sets the "mirror_policies" field to the value that was provided on create.
+func (u *FileUpsertOne) UpdateMirrorPolicies() *FileUpsertOne {
+	return u.Update(func(s *FileUpsert) {
+		s.UpdateMirrorPolicies()
+	})
+}
+
+// ClearMirrorPolicies clears the value of the "mirror_policies" field.
+func (u *FileUpsertOne) ClearMirrorPolicies() *FileUpsertOne {
+	return u.Update(func(s *FileUpsert) {
+		s.ClearMirrorPolicies()
 	})
 }
 
@@ -1404,6 +1453,27 @@ func (u *FileUpsertBulk) UpdateStoragePolicyFiles() *FileUpsertBulk {
 func (u *FileUpsertBulk) ClearStoragePolicyFiles() *FileUpsertBulk {
 	return u.Update(func(s *FileUpsert) {
 		s.ClearStoragePolicyFiles()
+	})
+}
+
+// SetMirrorPolicies sets the "mirror_policies" field.
+func (u *FileUpsertBulk) SetMirrorPolicies(v []int) *FileUpsertBulk {
+	return u.Update(func(s *FileUpsert) {
+		s.SetMirrorPolicies(v)
+	})
+}
+
+// UpdateMirrorPolicies sets the "mirror_policies" field to the value that was provided on create.
+func (u *FileUpsertBulk) UpdateMirrorPolicies() *FileUpsertBulk {
+	return u.Update(func(s *FileUpsert) {
+		s.UpdateMirrorPolicies()
+	})
+}
+
+// ClearMirrorPolicies clears the value of the "mirror_policies" field.
+func (u *FileUpsertBulk) ClearMirrorPolicies() *FileUpsertBulk {
+	return u.Update(func(s *FileUpsert) {
+		s.ClearMirrorPolicies()
 	})
 }
 

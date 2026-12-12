@@ -145,6 +145,54 @@ var (
 			},
 		},
 	}
+	// EntityReplicasColumns holds the columns for the "entity_replicas" table.
+	EntityReplicasColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime"}},
+		{Name: "updated_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime"}},
+		{Name: "deleted_at", Type: field.TypeTime, Nullable: true, SchemaType: map[string]string{"mysql": "datetime"}},
+		{Name: "source", Type: field.TypeString, Size: 2147483647},
+		{Name: "size", Type: field.TypeInt64},
+		{Name: "props", Type: field.TypeJSON, Nullable: true},
+		{Name: "status", Type: field.TypeInt, Default: 0},
+		{Name: "attempts", Type: field.TypeInt, Default: 0},
+		{Name: "last_error", Type: field.TypeString, Nullable: true},
+		{Name: "verified_at", Type: field.TypeTime, Nullable: true},
+		{Name: "entity_id", Type: field.TypeInt},
+		{Name: "storage_policy_id", Type: field.TypeInt},
+	}
+	// EntityReplicasTable holds the schema information for the "entity_replicas" table.
+	EntityReplicasTable = &schema.Table{
+		Name:       "entity_replicas",
+		Columns:    EntityReplicasColumns,
+		PrimaryKey: []*schema.Column{EntityReplicasColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "entity_replicas_entities_replicas",
+				Columns:    []*schema.Column{EntityReplicasColumns[11]},
+				RefColumns: []*schema.Column{EntitiesColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "entity_replicas_storage_policies_entity_replicas",
+				Columns:    []*schema.Column{EntityReplicasColumns[12]},
+				RefColumns: []*schema.Column{StoragePoliciesColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "entityreplica_entity_id_storage_policy_id",
+				Unique:  true,
+				Columns: []*schema.Column{EntityReplicasColumns[11], EntityReplicasColumns[12]},
+			},
+			{
+				Name:    "entityreplica_storage_policy_id",
+				Unique:  false,
+				Columns: []*schema.Column{EntityReplicasColumns[12]},
+			},
+		},
+	}
 	// FilesColumns holds the columns for the "files" table.
 	FilesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -156,6 +204,7 @@ var (
 		{Name: "primary_entity", Type: field.TypeInt, Nullable: true},
 		{Name: "is_symbolic", Type: field.TypeBool, Default: false},
 		{Name: "props", Type: field.TypeJSON, Nullable: true},
+		{Name: "mirror_policies", Type: field.TypeJSON, Nullable: true},
 		{Name: "file_children", Type: field.TypeInt, Nullable: true},
 		{Name: "storage_policy_files", Type: field.TypeInt, Nullable: true},
 		{Name: "owner_id", Type: field.TypeInt},
@@ -168,19 +217,19 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "files_files_children",
-				Columns:    []*schema.Column{FilesColumns[9]},
+				Columns:    []*schema.Column{FilesColumns[10]},
 				RefColumns: []*schema.Column{FilesColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "files_storage_policies_files",
-				Columns:    []*schema.Column{FilesColumns[10]},
+				Columns:    []*schema.Column{FilesColumns[11]},
 				RefColumns: []*schema.Column{StoragePoliciesColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "files_users_files",
-				Columns:    []*schema.Column{FilesColumns[11]},
+				Columns:    []*schema.Column{FilesColumns[12]},
 				RefColumns: []*schema.Column{UsersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -189,22 +238,22 @@ var (
 			{
 				Name:    "file_file_children_name",
 				Unique:  true,
-				Columns: []*schema.Column{FilesColumns[9], FilesColumns[4]},
+				Columns: []*schema.Column{FilesColumns[10], FilesColumns[4]},
 			},
 			{
 				Name:    "file_file_children_type_updated_at",
 				Unique:  false,
-				Columns: []*schema.Column{FilesColumns[9], FilesColumns[3], FilesColumns[2]},
+				Columns: []*schema.Column{FilesColumns[10], FilesColumns[3], FilesColumns[2]},
 			},
 			{
 				Name:    "file_file_children_type_created_at",
 				Unique:  false,
-				Columns: []*schema.Column{FilesColumns[9], FilesColumns[3], FilesColumns[1]},
+				Columns: []*schema.Column{FilesColumns[10], FilesColumns[3], FilesColumns[1]},
 			},
 			{
 				Name:    "file_file_children_type_size",
 				Unique:  false,
-				Columns: []*schema.Column{FilesColumns[9], FilesColumns[3], FilesColumns[5]},
+				Columns: []*schema.Column{FilesColumns[10], FilesColumns[3], FilesColumns[5]},
 			},
 		},
 	}
@@ -646,6 +695,7 @@ var (
 		DavAccountsTable,
 		DirectLinksTable,
 		EntitiesTable,
+		EntityReplicasTable,
 		FilesTable,
 		FsEventsTable,
 		GroupsTable,
@@ -670,6 +720,8 @@ func init() {
 	DirectLinksTable.ForeignKeys[0].RefTable = FilesTable
 	EntitiesTable.ForeignKeys[0].RefTable = StoragePoliciesTable
 	EntitiesTable.ForeignKeys[1].RefTable = UsersTable
+	EntityReplicasTable.ForeignKeys[0].RefTable = EntitiesTable
+	EntityReplicasTable.ForeignKeys[1].RefTable = StoragePoliciesTable
 	FilesTable.ForeignKeys[0].RefTable = FilesTable
 	FilesTable.ForeignKeys[1].RefTable = StoragePoliciesTable
 	FilesTable.ForeignKeys[2].RefTable = UsersTable

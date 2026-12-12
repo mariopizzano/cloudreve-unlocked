@@ -13,7 +13,7 @@ import {
   StoragePolicyMountResponse,
 } from "../../../api/explorer.ts";
 import { useAppDispatch, useAppSelector } from "../../../redux/hooks.ts";
-import { mountStoragePolicy } from "../../../redux/thunks/file.ts";
+import { mountStoragePolicy, replicateExistingFiles } from "../../../redux/thunks/file.ts";
 import SessionManager from "../../../session/index.ts";
 import { sizeToString } from "../../../util";
 import CrUri from "../../../util/uri.ts";
@@ -338,6 +338,34 @@ const BasicInfo = ({ target }: BasicInfoProps) => {
                   {t("application:fileManager.mountPolicy")}
                 </Link>
               </>
+            )
+          }
+        />
+      )}
+      {target.type == FileType.folder && target.owned && (
+        <InfoRow
+          title={t("application:fileManager.mirrorPolicies", { defaultValue: "Redundant copies" })}
+          content={
+            !policyMount ? (
+              <Skeleton variant={"text"} width={75} />
+            ) : policyMount.mirrors && policyMount.mirrors.length > 0 ? (
+              <>
+                {policyMount.mirrors.map((policy) => policy.name).join(", ")}{" "}
+                <Link
+                  href={"#"}
+                  underline={"hover"}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    dispatch(replicateExistingFiles(target));
+                  }}
+                >
+                  {t("application:fileManager.replicateExisting", {
+                    defaultValue: "Replicate existing files",
+                  })}
+                </Link>
+              </>
+            ) : (
+              t("application:fileManager.mirrorNone", { defaultValue: "None" })
             )
           }
         />

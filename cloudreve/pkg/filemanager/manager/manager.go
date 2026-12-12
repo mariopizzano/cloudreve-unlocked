@@ -53,6 +53,8 @@ type (
 		Update(ctx context.Context, req *fs.UploadRequest, opts ...fs.Option) (fs.File, error)
 		// Walk walks through given path
 		Walk(ctx context.Context, path *fs.URI, depth int, f fs.WalkFunc, opts ...fs.Option) error
+		// BackfillReplicas enqueues redundant copies for every file under the given paths.
+		BackfillReplicas(ctx context.Context, paths []string) (files int, entities int, err error)
 		// UpsertMedata update or insert metadata of given file
 		PatchMedata(ctx context.Context, path []*fs.URI, data ...fs.MetadataPatch) error
 		// CreateViewerSession creates a viewer session for given file
@@ -84,7 +86,8 @@ type (
 		// GetStoragePolicy returns the mounted and effective storage policies of a folder.
 		GetStoragePolicy(ctx context.Context, uri *fs.URI) (*fs.StoragePolicyMount, error)
 		// MountStoragePolicy mounts a storage policy on a folder, or clears it if policyID is zero.
-		MountStoragePolicy(ctx context.Context, uri *fs.URI, policyID int) error
+		// mirrorPolicyIDs lists additional policies used for redundant copies.
+		MountStoragePolicy(ctx context.Context, uri *fs.URI, policyID int, mirrorPolicyIDs []int) error
 	}
 
 	ShareManagement interface {
@@ -127,6 +130,7 @@ type (
 		Expire          *time.Time
 		ShareView       bool
 		ShowReadMe      bool
+		Note            string
 	}
 
 	FullTextSearchResults struct {

@@ -536,6 +536,8 @@ func (m *manager) onNewEntityUploaded(ctx context.Context, session *fs.UploadSes
 		m.mediaMetaForNewEntity(ctx, session, d)
 		// Submit full text index task for new entity
 		m.fullTextIndexForNewEntity(ctx, session, owner)
+		// Write redundant copies configured on the destination folder.
+		m.queueReplication(ctx, session)
 	}
 }
 

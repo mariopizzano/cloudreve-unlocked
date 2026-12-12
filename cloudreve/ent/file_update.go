@@ -10,6 +10,7 @@ import (
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
+	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
 	"github.com/cloudreve/Cloudreve/v4/ent/directlink"
 	"github.com/cloudreve/Cloudreve/v4/ent/entity"
@@ -209,6 +210,24 @@ func (fu *FileUpdate) SetNillableStoragePolicyFiles(i *int) *FileUpdate {
 // ClearStoragePolicyFiles clears the value of the "storage_policy_files" field.
 func (fu *FileUpdate) ClearStoragePolicyFiles() *FileUpdate {
 	fu.mutation.ClearStoragePolicyFiles()
+	return fu
+}
+
+// SetMirrorPolicies sets the "mirror_policies" field.
+func (fu *FileUpdate) SetMirrorPolicies(i []int) *FileUpdate {
+	fu.mutation.SetMirrorPolicies(i)
+	return fu
+}
+
+// AppendMirrorPolicies appends i to the "mirror_policies" field.
+func (fu *FileUpdate) AppendMirrorPolicies(i []int) *FileUpdate {
+	fu.mutation.AppendMirrorPolicies(i)
+	return fu
+}
+
+// ClearMirrorPolicies clears the value of the "mirror_policies" field.
+func (fu *FileUpdate) ClearMirrorPolicies() *FileUpdate {
+	fu.mutation.ClearMirrorPolicies()
 	return fu
 }
 
@@ -540,6 +559,17 @@ func (fu *FileUpdate) sqlSave(ctx context.Context) (n int, err error) {
 	}
 	if fu.mutation.PropsCleared() {
 		_spec.ClearField(file.FieldProps, field.TypeJSON)
+	}
+	if value, ok := fu.mutation.MirrorPolicies(); ok {
+		_spec.SetField(file.FieldMirrorPolicies, field.TypeJSON, value)
+	}
+	if value, ok := fu.mutation.AppendedMirrorPolicies(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, file.FieldMirrorPolicies, value)
+		})
+	}
+	if fu.mutation.MirrorPoliciesCleared() {
+		_spec.ClearField(file.FieldMirrorPolicies, field.TypeJSON)
 	}
 	if fu.mutation.OwnerCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -1050,6 +1080,24 @@ func (fuo *FileUpdateOne) ClearStoragePolicyFiles() *FileUpdateOne {
 	return fuo
 }
 
+// SetMirrorPolicies sets the "mirror_policies" field.
+func (fuo *FileUpdateOne) SetMirrorPolicies(i []int) *FileUpdateOne {
+	fuo.mutation.SetMirrorPolicies(i)
+	return fuo
+}
+
+// AppendMirrorPolicies appends i to the "mirror_policies" field.
+func (fuo *FileUpdateOne) AppendMirrorPolicies(i []int) *FileUpdateOne {
+	fuo.mutation.AppendMirrorPolicies(i)
+	return fuo
+}
+
+// ClearMirrorPolicies clears the value of the "mirror_policies" field.
+func (fuo *FileUpdateOne) ClearMirrorPolicies() *FileUpdateOne {
+	fuo.mutation.ClearMirrorPolicies()
+	return fuo
+}
+
 // SetOwner sets the "owner" edge to the User entity.
 func (fuo *FileUpdateOne) SetOwner(u *User) *FileUpdateOne {
 	return fuo.SetOwnerID(u.ID)
@@ -1408,6 +1456,17 @@ func (fuo *FileUpdateOne) sqlSave(ctx context.Context) (_node *File, err error) 
 	}
 	if fuo.mutation.PropsCleared() {
 		_spec.ClearField(file.FieldProps, field.TypeJSON)
+	}
+	if value, ok := fuo.mutation.MirrorPolicies(); ok {
+		_spec.SetField(file.FieldMirrorPolicies, field.TypeJSON, value)
+	}
+	if value, ok := fuo.mutation.AppendedMirrorPolicies(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, file.FieldMirrorPolicies, value)
+		})
+	}
+	if fuo.mutation.MirrorPoliciesCleared() {
+		_spec.ClearField(file.FieldMirrorPolicies, field.TypeJSON)
 	}
 	if fuo.mutation.OwnerCleared() {
 		edge := &sqlgraph.EdgeSpec{

@@ -12,6 +12,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/cloudreve/Cloudreve/v4/ent/entity"
+	"github.com/cloudreve/Cloudreve/v4/ent/entityreplica"
 	"github.com/cloudreve/Cloudreve/v4/ent/file"
 	"github.com/cloudreve/Cloudreve/v4/ent/predicate"
 	"github.com/cloudreve/Cloudreve/v4/ent/storagepolicy"
@@ -247,6 +248,21 @@ func (eu *EntityUpdate) SetStoragePolicy(s *StoragePolicy) *EntityUpdate {
 	return eu.SetStoragePolicyID(s.ID)
 }
 
+// AddReplicaIDs adds the "replicas" edge to the EntityReplica entity by IDs.
+func (eu *EntityUpdate) AddReplicaIDs(ids ...int) *EntityUpdate {
+	eu.mutation.AddReplicaIDs(ids...)
+	return eu
+}
+
+// AddReplicas adds the "replicas" edges to the EntityReplica entity.
+func (eu *EntityUpdate) AddReplicas(e ...*EntityReplica) *EntityUpdate {
+	ids := make([]int, len(e))
+	for i := range e {
+		ids[i] = e[i].ID
+	}
+	return eu.AddReplicaIDs(ids...)
+}
+
 // Mutation returns the EntityMutation object of the builder.
 func (eu *EntityUpdate) Mutation() *EntityMutation {
 	return eu.mutation
@@ -283,6 +299,27 @@ func (eu *EntityUpdate) ClearUser() *EntityUpdate {
 func (eu *EntityUpdate) ClearStoragePolicy() *EntityUpdate {
 	eu.mutation.ClearStoragePolicy()
 	return eu
+}
+
+// ClearReplicas clears all "replicas" edges to the EntityReplica entity.
+func (eu *EntityUpdate) ClearReplicas() *EntityUpdate {
+	eu.mutation.ClearReplicas()
+	return eu
+}
+
+// RemoveReplicaIDs removes the "replicas" edge to EntityReplica entities by IDs.
+func (eu *EntityUpdate) RemoveReplicaIDs(ids ...int) *EntityUpdate {
+	eu.mutation.RemoveReplicaIDs(ids...)
+	return eu
+}
+
+// RemoveReplicas removes "replicas" edges to EntityReplica entities.
+func (eu *EntityUpdate) RemoveReplicas(e ...*EntityReplica) *EntityUpdate {
+	ids := make([]int, len(e))
+	for i := range e {
+		ids[i] = e[i].ID
+	}
+	return eu.RemoveReplicaIDs(ids...)
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -485,6 +522,51 @@ func (eu *EntityUpdate) sqlSave(ctx context.Context) (n int, err error) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(storagepolicy.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if eu.mutation.ReplicasCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entity.ReplicasTable,
+			Columns: []string{entity.ReplicasColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entityreplica.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := eu.mutation.RemovedReplicasIDs(); len(nodes) > 0 && !eu.mutation.ReplicasCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entity.ReplicasTable,
+			Columns: []string{entity.ReplicasColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entityreplica.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := eu.mutation.ReplicasIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entity.ReplicasTable,
+			Columns: []string{entity.ReplicasColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entityreplica.FieldID, field.TypeInt),
 			},
 		}
 		for _, k := range nodes {
@@ -726,6 +808,21 @@ func (euo *EntityUpdateOne) SetStoragePolicy(s *StoragePolicy) *EntityUpdateOne 
 	return euo.SetStoragePolicyID(s.ID)
 }
 
+// AddReplicaIDs adds the "replicas" edge to the EntityReplica entity by IDs.
+func (euo *EntityUpdateOne) AddReplicaIDs(ids ...int) *EntityUpdateOne {
+	euo.mutation.AddReplicaIDs(ids...)
+	return euo
+}
+
+// AddReplicas adds the "replicas" edges to the EntityReplica entity.
+func (euo *EntityUpdateOne) AddReplicas(e ...*EntityReplica) *EntityUpdateOne {
+	ids := make([]int, len(e))
+	for i := range e {
+		ids[i] = e[i].ID
+	}
+	return euo.AddReplicaIDs(ids...)
+}
+
 // Mutation returns the EntityMutation object of the builder.
 func (euo *EntityUpdateOne) Mutation() *EntityMutation {
 	return euo.mutation
@@ -762,6 +859,27 @@ func (euo *EntityUpdateOne) ClearUser() *EntityUpdateOne {
 func (euo *EntityUpdateOne) ClearStoragePolicy() *EntityUpdateOne {
 	euo.mutation.ClearStoragePolicy()
 	return euo
+}
+
+// ClearReplicas clears all "replicas" edges to the EntityReplica entity.
+func (euo *EntityUpdateOne) ClearReplicas() *EntityUpdateOne {
+	euo.mutation.ClearReplicas()
+	return euo
+}
+
+// RemoveReplicaIDs removes the "replicas" edge to EntityReplica entities by IDs.
+func (euo *EntityUpdateOne) RemoveReplicaIDs(ids ...int) *EntityUpdateOne {
+	euo.mutation.RemoveReplicaIDs(ids...)
+	return euo
+}
+
+// RemoveReplicas removes "replicas" edges to EntityReplica entities.
+func (euo *EntityUpdateOne) RemoveReplicas(e ...*EntityReplica) *EntityUpdateOne {
+	ids := make([]int, len(e))
+	for i := range e {
+		ids[i] = e[i].ID
+	}
+	return euo.RemoveReplicaIDs(ids...)
 }
 
 // Where appends a list predicates to the EntityUpdate builder.
@@ -994,6 +1112,51 @@ func (euo *EntityUpdateOne) sqlSave(ctx context.Context) (_node *Entity, err err
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(storagepolicy.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if euo.mutation.ReplicasCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entity.ReplicasTable,
+			Columns: []string{entity.ReplicasColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entityreplica.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := euo.mutation.RemovedReplicasIDs(); len(nodes) > 0 && !euo.mutation.ReplicasCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entity.ReplicasTable,
+			Columns: []string{entity.ReplicasColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entityreplica.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := euo.mutation.ReplicasIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entity.ReplicasTable,
+			Columns: []string{entity.ReplicasColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entityreplica.FieldID, field.TypeInt),
 			},
 		}
 		for _, k := range nodes {

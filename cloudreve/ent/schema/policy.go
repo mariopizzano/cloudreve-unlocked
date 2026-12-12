@@ -51,6 +51,7 @@ func (StoragePolicy) Edges() []ent.Edge {
 		edge.To("group_policy_pool", GroupStoragePolicy.Type),
 		edge.To("files", File.Type),
 		edge.To("entities", Entity.Type),
+		edge.To("entity_replicas", EntityReplica.Type),
 		edge.From("node", Node.Type).
 			Ref("storage_policy").
 			Field("node_id").

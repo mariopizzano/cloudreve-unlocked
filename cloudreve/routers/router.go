@@ -590,6 +590,12 @@ func initMasterRouter(dep dependency.Dep) *gin.Engine {
 				controllers.FromJSON[explorer.RelocateWorkflowService](explorer.CreateRelocateParamCtx{}),
 				controllers.CreateRelocateTask,
 			)
+			// Queue redundant copies for existing files in a folder
+			wf.POST("replicate",
+				middleware.RequiredScopes(types.ScopeWorkflowWrite),
+				controllers.FromJSON[explorer.ReplicateWorkflowService](explorer.CreateReplicateParamCtx{}),
+				controllers.CreateReplicaBackfill,
+			)
 
 			remoteDownload := wf.Group("download")
 			{

@@ -66,11 +66,13 @@ type StoragePolicyEdges struct {
 	Files []*File `json:"files,omitempty"`
 	// Entities holds the value of the entities edge.
 	Entities []*Entity `json:"entities,omitempty"`
+	// EntityReplicas holds the value of the entity_replicas edge.
+	EntityReplicas []*EntityReplica `json:"entity_replicas,omitempty"`
 	// Node holds the value of the node edge.
 	Node *Node `json:"node,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [5]bool
+	loadedTypes [6]bool
 }
 
 // GroupsOrErr returns the Groups value or an error if the edge
@@ -109,10 +111,19 @@ func (e StoragePolicyEdges) EntitiesOrErr() ([]*Entity, error) {
 	return nil, &NotLoadedError{edge: "entities"}
 }
 
+// EntityReplicasOrErr returns the EntityReplicas value or an error if the edge
+// was not loaded in eager-loading.
+func (e StoragePolicyEdges) EntityReplicasOrErr() ([]*EntityReplica, error) {
+	if e.loadedTypes[4] {
+		return e.EntityReplicas, nil
+	}
+	return nil, &NotLoadedError{edge: "entity_replicas"}
+}
+
 // NodeOrErr returns the Node value or an error if the edge
 // was not loaded in eager-loading, or loaded but was not found.
 func (e StoragePolicyEdges) NodeOrErr() (*Node, error) {
-	if e.loadedTypes[4] {
+	if e.loadedTypes[5] {
 		if e.Node == nil {
 			// Edge was loaded but was not found.
 			return nil, &NotFoundError{label: node.Label}
@@ -284,6 +295,11 @@ func (sp *StoragePolicy) QueryEntities() *EntityQuery {
 	return NewStoragePolicyClient(sp.config).QueryEntities(sp)
 }
 
+// QueryEntityReplicas queries the "entity_replicas" edge of the StoragePolicy entity.
+func (sp *StoragePolicy) QueryEntityReplicas() *EntityReplicaQuery {
+	return NewStoragePolicyClient(sp.config).QueryEntityReplicas(sp)
+}
+
 // QueryNode queries the "node" edge of the StoragePolicy entity.
 func (sp *StoragePolicy) QueryNode() *NodeQuery {
 	return NewStoragePolicyClient(sp.config).QueryNode(sp)
@@ -386,10 +402,16 @@ func (e *StoragePolicy) SetEntities(v []*Entity) {
 	e.Edges.loadedTypes[3] = true
 }
 
+// SetEntityReplicas manually set the edge as loaded state.
+func (e *StoragePolicy) SetEntityReplicas(v []*EntityReplica) {
+	e.Edges.EntityReplicas = v
+	e.Edges.loadedTypes[4] = true
+}
+
 // SetNode manually set the edge as loaded state.
 func (e *StoragePolicy) SetNode(v *Node) {
 	e.Edges.Node = v
-	e.Edges.loadedTypes[4] = true
+	e.Edges.loadedTypes[5] = true
 }
 
 // StoragePolicies is a parsable slice of StoragePolicy.

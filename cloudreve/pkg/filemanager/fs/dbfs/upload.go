@@ -148,6 +148,18 @@ func (f *DBFS) PrepareUpload(ctx context.Context, req *fs.UploadRequest, opts ..
 		return nil, err
 	}
 
+	// Resolve redundant copies configured on the closest ancestor folder. Only
+	// content entities (versions) are replicated; thumbnails are regenerable and are
+	// intentionally not mirrored.
+	var mirrorPolicyIDs []int
+	if req.Props.EntityType == nil || *req.Props.EntityType == types.EntityTypeVersion {
+		mirrors := f.resolveMirrorPolicies(ctx, f.getEffectiveMirrorPolicyIDs(ancestor), policy, ancestor.Owner())
+		mirrorPolicyIDs = make([]int, 0, len(mirrors))
+		for _, mirror := range mirrors {
+			mirrorPolicyIDs = append(mirrorPolicyIDs, mirror.ID)
+		}
+	}
+
 	// Encryption setting
 	var (
 		encryptMetadata *types.EncryptMetadata
@@ -272,14 +284,15 @@ func (f *DBFS) PrepareUpload(ctx context.Context, req *fs.UploadRequest, opts ..
 			Metadata:            req.Props.Metadata,
 			ClientSideEncrypted: req.Props.ClientSideEncrypted,
 		},
-		FileID:         fileId,
-		NewFileCreated: !fileExisted,
-		Importing:      req.ImportFrom != nil,
-		EntityID:       entityId,
-		UID:            f.user.ID,
-		Policy:         policy,
-		CallbackSecret: util.RandStringRunesCrypto(32),
-		LockToken:      lockToken, // Prevent lock being released.
+		FileID:          fileId,
+		NewFileCreated:  !fileExisted,
+		Importing:       req.ImportFrom != nil,
+		EntityID:        entityId,
+		UID:             f.user.ID,
+		Policy:          policy,
+		MirrorPolicyIDs: mirrorPolicyIDs,
+		CallbackSecret:  util.RandStringRunesCrypto(32),
+		LockToken:       lockToken, // Prevent lock being released.
 	}
 
 	if encryptMetadata != nil {

@@ -102,6 +102,7 @@ const (
 	CreateArchiveTaskType         = "create_archive"
 	ExtractArchiveTaskType        = "extract_archive"
 	RelocateTaskType              = "relocate"
+	ReplicaTaskType               = "replicate_entity"
 	RemoteDownloadTaskType        = "remote_download"
 	ImportTaskType                = "import"
 
