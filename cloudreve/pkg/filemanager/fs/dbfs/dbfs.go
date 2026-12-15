@@ -422,9 +422,10 @@ func (f *DBFS) Get(ctx context.Context, path *fs.URI, opts ...fs.Option) (fs.Fil
 			extendedInfo.DirectLinks = target.Model.Edges.DirectLinks
 		}
 
+		sc, _ := inventory.InheritTx(ctx, f.storagePolicyClient)
 		policyID := target.PolicyID()
 		if policyID > 0 {
-			policy, err := f.storagePolicyClient.GetPolicyByID(ctx, policyID)
+			policy, err := sc.GetPolicyByID(ctx, policyID)
 			if err == nil {
 				extendedInfo.StoragePolicy = policy
 			}
@@ -441,7 +442,7 @@ func (f *DBFS) Get(ctx context.Context, path *fs.URI, opts ...fs.Option) (fs.Fil
 		entities := target.Entities()
 		for _, entity := range entities {
 			if _, ok := extendedInfo.EntityStoragePolicies[entity.PolicyID()]; !ok {
-				policy, err := f.storagePolicyClient.GetPolicyByID(ctx, entity.PolicyID())
+				policy, err := sc.GetPolicyByID(ctx, entity.PolicyID())
 				if err != nil {
 					return nil, fmt.Errorf("failed to get policy: %w", err)
 				}
@@ -682,9 +683,14 @@ func (f *DBFS) generateEncryptMetadata(ctx context.Context, uploadRequest *fs.Up
 // A load_balance policy is returned as configured here: resolving it to a concrete
 // member only happens in PrepareUpload, when a new upload is actually created.
 func (f *DBFS) getPreferredPolicy(ctx context.Context, file *File) (*ent.StoragePolicy, error) {
+	// Reuse the enclosing transaction (if any) for every lookup performed here:
+	// SQLite is restricted to a single connection, so a non-transactional query
+	// issued while an upload transaction is open would block forever.
+	sc, _ := inventory.InheritTx(ctx, f.storagePolicyClient)
+
 	// Existing files keep the policy they were uploaded with.
 	if file.Type() == types.FileTypeFile && file.Model.StoragePolicyFiles > 0 {
-		return f.storagePolicyClient.GetPolicyByID(ctx, file.Model.StoragePolicyFiles)
+		return sc.GetPolicyByID(ctx, file.Model.StoragePolicyFiles)
 	}
 
 	// Walk up from the target (included, when it is a folder) to the root and use the
@@ -695,7 +701,7 @@ func (f *DBFS) getPreferredPolicy(ctx context.Context, file *File) (*ent.Storage
 			continue
 		}
 
-		policy, err := f.storagePolicyClient.GetPolicyByID(ctx, candidate.Model.StoragePolicyFiles)
+		policy, err := sc.GetPolicyByID(ctx, candidate.Model.StoragePolicyFiles)
 		if err != nil {
 			f.l.Warning("Failed to get mounted storage policy %d for folder %q: %s", candidate.Model.StoragePolicyFiles, candidate.Model.Name, err)
 			continue
@@ -715,7 +721,6 @@ func (f *DBFS) getPreferredPolicy(ctx context.Context, file *File) (*ent.Storage
 	}
 	ownerGroup := owner.Edges.Group
 
-	sc, _ := inventory.InheritTx(ctx, f.storagePolicyClient)
 	available, err := sc.GetAvailableByGroup(ctx, ownerGroup)
 	if err != nil {
 		return nil, serializer.NewError(serializer.CodeDBError, "Failed to get available storage policies", err)
@@ -779,7 +784,8 @@ func (f *DBFS) resolveLoadBalancePolicy(ctx context.Context, policy *ent.Storage
 		return policy, nil
 	}
 
-	resolved, err := f.storagePolicyClient.ResolveUploadPolicy(ctx, policy, advance)
+	sc, _ := inventory.InheritTx(ctx, f.storagePolicyClient)
+	resolved, err := sc.ResolveUploadPolicy(ctx, policy, advance)
 	if err != nil {
 		return nil, serializer.NewError(serializer.CodePolicyNotAllowed,
 			"The load balance storage policy has no valid member policy", err)

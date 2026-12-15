@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cloudreve/Cloudreve/v4/ent"
+	"github.com/cloudreve/Cloudreve/v4/inventory"
 	"github.com/cloudreve/Cloudreve/v4/inventory/types"
 	"github.com/cloudreve/Cloudreve/v4/pkg/filemanager/fs"
 	"github.com/cloudreve/Cloudreve/v4/pkg/filemanager/lock"
@@ -239,8 +240,9 @@ func (f *DBFS) ensureConsistency(ctx context.Context, files ...*File) error {
 
 	page := 0
 	fileIds := lo.Keys(uniqueFiles)
+	fc, _ := inventory.InheritTx(ctx, f.fileClient)
 	for page >= 0 {
-		files, next, err := f.fileClient.GetByIDs(ctx, fileIds, page)
+		files, next, err := fc.GetByIDs(ctx, fileIds, page)
 		if err != nil {
 			return fmt.Errorf("failed to check file consistency: %w", err)
 		}

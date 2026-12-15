@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/cloudreve/Cloudreve/v4/ent"
+	"github.com/cloudreve/Cloudreve/v4/inventory"
 	"github.com/cloudreve/Cloudreve/v4/inventory/types"
 	"github.com/cloudreve/Cloudreve/v4/pkg/filemanager/fs"
 	"github.com/cloudreve/Cloudreve/v4/pkg/serializer"
@@ -27,9 +28,10 @@ func (f *DBFS) GetStoragePolicy(ctx context.Context, uri *fs.URI) (*fs.StoragePo
 		return nil, fs.ErrNotSupportedAction.WithError(fmt.Errorf("storage policy can only be mounted on folders"))
 	}
 
+	sc, _ := inventory.InheritTx(ctx, f.storagePolicyClient)
 	res := &fs.StoragePolicyMount{}
 	if target.Model.StoragePolicyFiles > 0 {
-		mounted, err := f.storagePolicyClient.GetPolicyByID(ctx, target.Model.StoragePolicyFiles)
+		mounted, err := sc.GetPolicyByID(ctx, target.Model.StoragePolicyFiles)
 		if err != nil {
 			f.l.Warning("Failed to get mounted storage policy %d for folder %q: %s", target.Model.StoragePolicyFiles, target.Model.Name, err)
 		} else {
@@ -86,14 +88,15 @@ func (f *DBFS) MountStoragePolicy(ctx context.Context, uri *fs.URI, policyID int
 		return serializer.NewError(serializer.CodeParamErr, "A primary storage policy is required to configure redundant copies", nil)
 	}
 
+	sc, _ := inventory.InheritTx(ctx, f.storagePolicyClient)
 	if policyID > 0 {
-		if _, err := f.storagePolicyClient.GetPolicyByID(ctx, policyID); err != nil {
+		if _, err := sc.GetPolicyByID(ctx, policyID); err != nil {
 			return serializer.NewError(serializer.CodePolicyNotExist, "Storage policy not found", err)
 		}
 
 		owner := target.Owner()
 		if owner != nil && owner.Edges.Group != nil {
-			available, err := f.storagePolicyClient.IsPolicyAvailableToGroup(ctx, owner.Edges.Group, policyID)
+			available, err := sc.IsPolicyAvailableToGroup(ctx, owner.Edges.Group, policyID)
 			if err != nil {
 				return serializer.NewError(serializer.CodeDBError, "Failed to validate storage policy", err)
 			}
@@ -107,7 +110,7 @@ func (f *DBFS) MountStoragePolicy(ctx context.Context, uri *fs.URI, policyID int
 				continue
 			}
 
-			mirror, err := f.storagePolicyClient.GetPolicyByID(ctx, mirrorID)
+			mirror, err := sc.GetPolicyByID(ctx, mirrorID)
 			if err != nil {
 				return serializer.NewError(serializer.CodePolicyNotExist, fmt.Sprintf("Replica storage policy %d not found", mirrorID), err)
 			}
@@ -116,7 +119,7 @@ func (f *DBFS) MountStoragePolicy(ctx context.Context, uri *fs.URI, policyID int
 			}
 
 			if owner != nil && owner.Edges.Group != nil {
-				available, err := f.storagePolicyClient.IsPolicyAvailableToGroup(ctx, owner.Edges.Group, mirrorID)
+				available, err := sc.IsPolicyAvailableToGroup(ctx, owner.Edges.Group, mirrorID)
 				if err != nil {
 					return serializer.NewError(serializer.CodeDBError, "Failed to validate replica storage policy", err)
 				}
@@ -189,6 +192,7 @@ func (f *DBFS) resolveMirrorPolicies(ctx context.Context, ids []int, primary *en
 		return nil
 	}
 
+	sc, _ := inventory.InheritTx(ctx, f.storagePolicyClient)
 	res := make([]*ent.StoragePolicy, 0, len(ids))
 	seen := make(map[int]struct{}, len(ids))
 	for _, id := range ids {
@@ -200,7 +204,7 @@ func (f *DBFS) resolveMirrorPolicies(ctx context.Context, ids []int, primary *en
 		}
 		seen[id] = struct{}{}
 
-		policy, err := f.storagePolicyClient.GetPolicyByID(ctx, id)
+		policy, err := sc.GetPolicyByID(ctx, id)
 		if err != nil {
 			f.l.Warning("Failed to load replica storage policy %d: %s", id, err)
 			continue
@@ -211,7 +215,7 @@ func (f *DBFS) resolveMirrorPolicies(ctx context.Context, ids []int, primary *en
 		}
 
 		if owner != nil && owner.Edges.Group != nil {
-			available, err := f.storagePolicyClient.IsPolicyAvailableToGroup(ctx, owner.Edges.Group, id)
+			available, err := sc.IsPolicyAvailableToGroup(ctx, owner.Edges.Group, id)
 			if err != nil {
 				f.l.Warning("Failed to validate replica storage policy %d: %s", id, err)
 				continue
