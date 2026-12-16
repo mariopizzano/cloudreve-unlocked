@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { deleteStoragePolicy, getStoragePolicyDetail } from "../../../api/api";
-import { StoragePolicy } from "../../../api/dashboard";
+import { StoragePolicy, StoragePolicyOverviewItem } from "../../../api/dashboard";
 import { PolicyType } from "../../../api/explorer";
 import { useAppDispatch } from "../../../redux/hooks";
 import { confirmOperation } from "../../../redux/thunks/dialog";
@@ -17,11 +17,12 @@ import { PolicyPropsMap } from "./StoragePolicySetting";
 
 export interface StoragePolicyCardProps {
   policy?: StoragePolicy;
+  overview?: StoragePolicyOverviewItem;
   onRefresh?: () => void;
   loading?: boolean;
 }
 
-const StoragePolicyCard = ({ policy, onRefresh, loading }: StoragePolicyCardProps) => {
+const StoragePolicyCard = ({ policy, overview, onRefresh, loading }: StoragePolicyCardProps) => {
   const { t } = useTranslation("dashboard");
   const dispatch = useAppDispatch();
   const [detail, setDetail] = useState<StoragePolicy | undefined>(undefined);
@@ -148,13 +149,32 @@ const StoragePolicyCard = ({ policy, onRefresh, loading }: StoragePolicyCardProp
           {policy?.edges.groups?.map((group) => (
             <SquareChip sx={{ mr: 1 }} key={group.name} label={group.name} size="small" />
           ))}
-          {!policy?.edges.groups && (
+          {(!policy?.edges.groups || policy.edges.groups.length === 0) && (
             <Box sx={{ display: "flex", alignItems: "center", minHeight: "25px" }} color={"text.secondary"}>
               <Info sx={{ mr: 0.5, fontSize: 20 }} />
               <Typography variant="caption">{t("policy.noGroupBinded")}</Typography>
             </Box>
           )}
         </NoWrapBox>
+        {overview && (overview.default_groups.length > 0 || overview.mounted_folders.length > 0) && (
+          <Box sx={{ mt: 0.5 }}>
+            {overview.default_groups.length > 0 && (
+              <Typography variant="caption" color="text.secondary" display="block">
+                {t("policy.defaultForGroups")}: {overview.default_groups.join(", ")}
+              </Typography>
+            )}
+            {overview.mounted_folders.length > 0 && (
+              <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 0.5, mt: 0.5 }}>
+                <Typography variant="caption" color="text.secondary">
+                  {t("policy.mountedFolders")}:
+                </Typography>
+                {overview.mounted_folders.map((folder) => (
+                  <SquareChip key={folder.id} size="small" variant="outlined" label={folder.path} />
+                ))}
+              </Box>
+            )}
+          </Box>
+        )}
         <Divider sx={{ my: 1 }} />
         <Box
           sx={{
@@ -166,6 +186,11 @@ const StoragePolicyCard = ({ policy, onRefresh, loading }: StoragePolicyCardProp
           <Typography variant="body2" color="text.secondary">
             {detailLoading ? (
               <Skeleton variant="text" width={30} />
+            ) : overview ? (
+              t("policy.policySummary", {
+                count: overview.entities_count,
+                size: sizeToString(overview.entities_size),
+              })
             ) : detail ? (
               t("policy.policySummary", {
                 count: detail.entities_count ?? 0,

@@ -29,10 +29,12 @@ type (
 	}
 
 	StoragePolicyMountResponse struct {
-		Mounted   *StoragePolicy  `json:"mounted,omitempty"`
-		Mirrors   []StoragePolicy `json:"mirrors,omitempty"`
-		Effective *StoragePolicy  `json:"effective,omitempty"`
-		Policies  []StoragePolicy `json:"policies"`
+		Mounted       *StoragePolicy  `json:"mounted,omitempty"`
+		Mirrors       []StoragePolicy `json:"mirrors,omitempty"`
+		Effective     *StoragePolicy  `json:"effective,omitempty"`
+		Policies      []StoragePolicy `json:"policies"`
+		Source        string          `json:"source,omitempty"`
+		InheritedFrom string          `json:"inherited_from,omitempty"`
 	}
 
 	UserStoragePolicyResponse struct {
@@ -138,13 +140,31 @@ func (s *GetStoragePolicyService) Get(c *gin.Context) (*StoragePolicyMountRespon
 	extra := append([]*ent.StoragePolicy{res.Mounted}, res.Mirrors...)
 	policies = mergeMountPolicies(policies, extra...)
 
+	// Explain where the effective policy comes from so the UI can distinguish a
+	// policy mounted on this folder, one inherited from an ancestor folder, and
+	// the user/group/system fallback used for uploads.
+	source := "system_default"
+	if res.Mounted != nil {
+		source = "mounted"
+	} else if res.InheritedFrom != "" {
+		source = "inherited"
+	} else if res.Effective != nil {
+		if user.Settings != nil && user.Settings.PreferredPolicy > 0 && user.Settings.PreferredPolicy == res.Effective.ID {
+			source = "preferred"
+		} else if group.StoragePolicyID > 0 && group.StoragePolicyID == res.Effective.ID {
+			source = "group_default"
+		}
+	}
+
 	hasher := dep.HashIDEncoder()
 	return &StoragePolicyMountResponse{
 		Mounted: BuildStoragePolicy(res.Mounted, hasher),
 		Mirrors: lo.Map(res.Mirrors, func(policy *ent.StoragePolicy, _ int) StoragePolicy {
 			return *BuildStoragePolicy(policy, hasher)
 		}),
-		Effective: BuildStoragePolicy(res.Effective, hasher),
+		Effective:     BuildStoragePolicy(res.Effective, hasher),
+		Source:        source,
+		InheritedFrom: res.InheritedFrom,
 		Policies: lo.Map(policies, func(policy *ent.StoragePolicy, index int) StoragePolicy {
 			return *BuildStoragePolicy(policy, hasher)
 		}),

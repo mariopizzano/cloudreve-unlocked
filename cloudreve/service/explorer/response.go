@@ -275,6 +275,12 @@ type FileResponse struct {
 
 	FolderSummary *fs.FolderSummary `json:"folder_summary,omitempty"`
 	ExtendedInfo  *ExtendedInfo     `json:"extended_info,omitempty"`
+
+	// StoragePolicy is the policy actually holding this file or mounted on this
+	// folder. For folders without a mount it is the effective policy inherited
+	// from the parent view (StoragePolicyInherited = true).
+	StoragePolicy          *StoragePolicy `json:"storage_policy,omitempty"`
+	StoragePolicyInherited bool           `json:"storage_policy_inherited,omitempty"`
 }
 
 type ExtendedInfo struct {
@@ -387,9 +393,17 @@ func BuildShare(ctx context.Context, s *ent.Share, base *url.URL, hasher hashid.
 }
 
 func BuildListResponse(ctx context.Context, u *ent.User, parent fs.File, res *fs.ListFileResult, hasher hashid.Encoder) *ListResponse {
+	effective := BuildStoragePolicy(res.StoragePolicy, hasher)
 	r := &ListResponse{
 		Files: lo.Map(res.Files, func(f fs.File, index int) FileResponse {
-			return *BuildFileResponse(ctx, u, f, hasher, res.Props.Capability)
+			fr := BuildFileResponse(ctx, u, f, hasher, res.Props.Capability)
+			// Folders without their own mount inherit the effective policy of the
+			// listing directory; expose it so the list can show where uploads land.
+			if f.Type() == types.FileTypeFolder && f.PolicyID() == 0 && effective != nil {
+				fr.StoragePolicy = effective
+				fr.StoragePolicyInherited = true
+			}
+			return *fr
 		}),
 		Pagination:            res.Pagination,
 		Props:                 res.Props,
@@ -397,7 +411,7 @@ func BuildListResponse(ctx context.Context, u *ent.User, parent fs.File, res *fs
 		RecursionLimitReached: res.RecursionLimitReached,
 		MixedType:             res.MixedType,
 		SingleFileView:        res.SingleFileView,
-		StoragePolicy:         BuildStoragePolicy(res.StoragePolicy, hasher),
+		StoragePolicy:         effective,
 		View:                  res.View,
 	}
 
@@ -434,6 +448,15 @@ func BuildFileResponse(ctx context.Context, u *ent.User, f fs.File, hasher hashi
 		ExtendedInfo:  BuildExtendedInfo(ctx, u, f, hasher),
 		PrimaryEntity: hashid.EncodeEntityID(hasher, f.PrimaryEntityID()),
 	}
+
+	if pid := f.PolicyID(); pid > 0 {
+		if dep, ok := ctx.Value(dependency.DepCtx{}).(dependency.Dep); ok && dep != nil {
+			if policy, err := dep.StoragePolicyClient().GetPolicyByID(ctx, pid); err == nil {
+				res.StoragePolicy = BuildStoragePolicy(policy, hasher)
+			}
+		}
+	}
+
 	return res
 }
 

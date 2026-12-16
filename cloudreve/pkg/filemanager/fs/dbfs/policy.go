@@ -37,6 +37,14 @@ func (f *DBFS) GetStoragePolicy(ctx context.Context, uri *fs.URI) (*fs.StoragePo
 		} else {
 			res.Mounted = mounted
 		}
+	} else {
+		// Report which ancestor folder provides the effective mount, if any.
+		for _, candidate := range target.Ancestors() {
+			if candidate.Type() == types.FileTypeFolder && candidate.Model.StoragePolicyFiles > 0 {
+				res.InheritedFrom = candidate.Uri(false).String()
+				break
+			}
+		}
 	}
 
 	res.Effective, res.Mirrors, err = f.getPreferredPolicyConfig(ctx, target)

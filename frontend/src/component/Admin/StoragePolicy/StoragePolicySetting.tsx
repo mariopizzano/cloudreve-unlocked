@@ -1,11 +1,11 @@
-import { Box, Container, Link, ListItemText, Stack, Typography } from "@mui/material";
+import { Alert, Box, Container, Link, ListItemText, Stack, Typography } from "@mui/material";
 import Grid from "@mui/material/Grid2";
 import { SelectChangeEvent } from "@mui/material/Select";
 import { useQueryState } from "nuqs";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { getStoragePolicyList } from "../../../api/api";
-import { StoragePolicy } from "../../../api/dashboard";
+import { getStoragePolicyList, getStoragePolicyOverview } from "../../../api/api";
+import { StoragePolicy, StoragePolicyOverviewResponse } from "../../../api/dashboard";
 import { PolicyType } from "../../../api/explorer";
 import { useAppDispatch } from "../../../redux/hooks";
 import { DenseSelect, SecondaryButton } from "../../Common/StyledComponents";
@@ -336,6 +336,7 @@ const StoragePolicySetting = () => {
   const dispatch = useAppDispatch();
   const [loading, setLoading] = useState(true);
   const [policies, setPolicies] = useState<StoragePolicy[]>([]);
+  const [overview, setOverview] = useState<StoragePolicyOverviewResponse | undefined>(undefined);
   const [page, setPage] = useQueryState(PageQuery, { defaultValue: "1" });
   const [pageSize, setPageSize] = useQueryState(PageSizeQuery, {
     defaultValue: "11",
@@ -359,6 +360,34 @@ const StoragePolicySetting = () => {
   useEffect(() => {
     fetchPolicies();
   }, [page, pageSize, orderBy, orderDirection, policyType]);
+
+  const fetchOverview = useCallback(() => {
+    dispatch(getStoragePolicyOverview())
+      .then((res) => {
+        setOverview(res);
+      })
+      .catch(() => {
+        setOverview(undefined);
+      });
+  }, [dispatch]);
+
+  useEffect(() => {
+    fetchOverview();
+  }, [fetchOverview]);
+
+  const overviewByPolicy = useMemo(() => {
+    const map: Record<number, StoragePolicyOverviewResponse["policies"][number]> = {};
+    overview?.policies.forEach((item) => {
+      map[item.id] = item;
+    });
+    return map;
+  }, [overview]);
+
+  const remoteDefaults = useMemo(() => {
+    return (overview?.groups ?? [])
+      .filter((g) => g.default_policy_id > 0 && g.default_policy_type && g.default_policy_type !== "local")
+      .map((g) => `${g.name} → ${g.default_policy_name}`);
+  }, [overview]);
 
   const fetchPolicies = () => {
     setLoading(true);
@@ -408,7 +437,15 @@ const StoragePolicySetting = () => {
       <Container maxWidth="xl">
         <PageHeader title={t("dashboard:nav.storagePolicy")} />
         <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
-          <SecondaryButton onClick={fetchPolicies} disabled={loading} variant={"contained"} startIcon={<ArrowSync />}>
+          <SecondaryButton
+            onClick={() => {
+              fetchPolicies();
+              fetchOverview();
+            }}
+            disabled={loading}
+            variant={"contained"}
+            startIcon={<ArrowSync />}
+          >
             {t("node.refresh")}
           </SecondaryButton>
           <DenseSelect
@@ -442,6 +479,34 @@ const StoragePolicySetting = () => {
             ))}
           </DenseSelect>
         </Stack>
+        {overview && overview.groups.length > 0 && (
+          <Box sx={{ mb: 2 }}>
+            <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 0.5 }}>
+              {t("policy.groupDefaults")}
+            </Typography>
+            <Stack spacing={0.5}>
+              {overview.groups.map((g) => (
+                <Typography key={g.id} variant="body2" color="text.secondary">
+                  <Box component="span" sx={{ color: "text.primary", fontWeight: 500 }}>
+                    {g.name}
+                  </Box>
+                  {": "}
+                  {g.default_policy_name || "-"}
+                  {g.default_policy_type ? ` (${g.default_policy_type})` : ""}
+                  {" · "}
+                  {t("policy.pool")}
+                  {": "}
+                  {g.pool.length > 0 ? g.pool.map((p) => p.name).join(", ") : "-"}
+                </Typography>
+              ))}
+            </Stack>
+            {remoteDefaults.length > 0 && (
+              <Alert severity="warning" sx={{ mt: 1 }}>
+                {t("policy.remoteDefaultWarning", { groups: remoteDefaults.join(", ") })}
+              </Alert>
+            )}
+          </Box>
+        )}
         <Grid container spacing={2}>
           <Grid
             size={{
@@ -466,7 +531,18 @@ const StoragePolicySetting = () => {
               <Typography variant="h6">{t("policy.newStoragePolicy")}</Typography>
             </BorderedCardClickable>
           </Grid>
-          {!loading && policies.map((p) => <StoragePolicyCard key={p.id} policy={p} onRefresh={fetchPolicies} />)}
+          {!loading &&
+            policies.map((p) => (
+              <StoragePolicyCard
+                key={p.id}
+                policy={p}
+                overview={overviewByPolicy[p.id]}
+                onRefresh={() => {
+                  fetchPolicies();
+                  fetchOverview();
+                }}
+              />
+            ))}
           {loading &&
             policies.length > 0 &&
             policies.map((p) => <StoragePolicyCard key={`loading-${p.id}`} loading={true} />)}

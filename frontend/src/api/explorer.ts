@@ -35,6 +35,8 @@ export interface FileResponse {
   folder_summary?: FolderSummary;
   extended_info?: ExtendedInfo;
   primary_entity?: string;
+  storage_policy?: StoragePolicy;
+  storage_policy_inherited?: boolean;
 }
 
 export interface FolderSummary {
@@ -132,11 +134,20 @@ export interface PatchStoragePolicyService {
   mirror_policy_ids?: string[];
 }
 
+export type StoragePolicySource =
+  | "mounted"
+  | "inherited"
+  | "preferred"
+  | "group_default"
+  | "system_default";
+
 export interface StoragePolicyMountResponse {
   mounted?: StoragePolicy;
   mirrors?: StoragePolicy[];
   effective?: StoragePolicy;
   policies: StoragePolicy[];
+  source?: StoragePolicySource;
+  inherited_from?: string;
 }
 
 export interface UserStoragePolicyResponse {

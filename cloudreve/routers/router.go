@@ -1050,6 +1050,7 @@ func initMasterRouter(dep dependency.Dep) *gin.Engine {
 						controllers.FromJSON[adminsvc.AdminListService](adminsvc.AdminListServiceParamsCtx{}),
 						controllers.AdminListPolicies,
 					)
+					policy.POST("overview", controllers.AdminGetPolicyOverview)
 					// 获取存储策略详情
 					policy.GET(":id",
 						controllers.FromUri[adminsvc.SingleStoragePolicyService](adminsvc.GetStoragePolicyParamCtx{}),

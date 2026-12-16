@@ -151,6 +151,42 @@ type ListPolicyResponse struct {
 	Policies   []*ent.StoragePolicy         `json:"policies"`
 }
 
+type StoragePolicyOverviewResponse struct {
+	Policies []StoragePolicyOverviewItem  `json:"policies"`
+	Groups   []StoragePolicyGroupOverview `json:"groups"`
+}
+
+type StoragePolicyOverviewItem struct {
+	ID             int                          `json:"id"`
+	EntitiesCount  int                          `json:"entities_count"`
+	EntitiesSize   int64                        `json:"entities_size"`
+	MountedFolders []StoragePolicyMountedFolder `json:"mounted_folders"`
+	DefaultGroups  []string                     `json:"default_groups"`
+	PoolGroups     []string                     `json:"pool_groups"`
+}
+
+type StoragePolicyMountedFolder struct {
+	ID        int    `json:"id"`
+	Path      string `json:"path"`
+	OwnerID   int    `json:"owner_id"`
+	MirrorIDs []int  `json:"mirror_ids,omitempty"`
+}
+
+type StoragePolicyRef struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+type StoragePolicyGroupOverview struct {
+	ID                int                `json:"id"`
+	Name              string             `json:"name"`
+	DefaultPolicyID   int                `json:"default_policy_id"`
+	DefaultPolicyName string             `json:"default_policy_name"`
+	DefaultPolicyType string             `json:"default_policy_type"`
+	Pool              []StoragePolicyRef `json:"pool"`
+}
+
 type QueueMetric struct {
 	Name            setting.QueueType `json:"name"`
 	BusyWorkers     int               `json:"busy_workers"`

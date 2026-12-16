@@ -12,6 +12,9 @@ import (
 	"github.com/cloudreve/Cloudreve/v4/application/constants"
 	"github.com/cloudreve/Cloudreve/v4/application/dependency"
 	"github.com/cloudreve/Cloudreve/v4/ent"
+	"github.com/cloudreve/Cloudreve/v4/ent/file"
+	"github.com/cloudreve/Cloudreve/v4/ent/group"
+	"github.com/cloudreve/Cloudreve/v4/ent/storagepolicy"
 	"github.com/cloudreve/Cloudreve/v4/inventory"
 	"github.com/cloudreve/Cloudreve/v4/inventory/types"
 	"github.com/cloudreve/Cloudreve/v4/pkg/cluster/routes"
@@ -370,11 +373,138 @@ func (service *AdminListService) Policies(c *gin.Context) (*ListPolicyResponse, 
 }
 
 type (
+	PolicyOverviewService struct{}
+
 	SingleStoragePolicyService struct {
 		ID int `uri:"id" json:"id" binding:"required"`
 	}
 	GetStoragePolicyParamCtx struct{}
 )
+
+// Get returns usage, mounted folders and group defaults/ pools for every storage
+// policy so the admin UI can show where data is actually stored.
+func (service *PolicyOverviewService) Get(c *gin.Context) (*StoragePolicyOverviewResponse, error) {
+	dep := dependency.FromContext(c)
+	client := dep.DBClient()
+
+	policies, err := client.StoragePolicy.Query().Order(ent.Asc(storagepolicy.FieldID)).All(c)
+	if err != nil {
+		return nil, serializer.NewError(serializer.CodeDBError, "Failed to list policies", err)
+	}
+	policyByID := make(map[int]*ent.StoragePolicy, len(policies))
+	for _, p := range policies {
+		policyByID[p.ID] = p
+	}
+
+	folders, err := client.File.Query().
+		Where(file.Type(int(types.FileTypeFolder))).
+		Select(file.FieldID, file.FieldName, file.FieldFileChildren, file.FieldStoragePolicyFiles, file.FieldOwnerID, file.FieldMirrorPolicies).
+		All(c)
+	if err != nil {
+		return nil, serializer.NewError(serializer.CodeDBError, "Failed to list folders", err)
+	}
+	folderByID := make(map[int]*ent.File, len(folders))
+	for _, f := range folders {
+		folderByID[f.ID] = f
+	}
+	folderPath := func(f *ent.File) string {
+		parts := make([]string, 0, 8)
+		cur := f
+		for depth := 0; cur != nil && depth < 64; depth++ {
+			if cur.Name != "" {
+				parts = append([]string{cur.Name}, parts...)
+			}
+			if cur.FileChildren <= 0 {
+				break
+			}
+			next, ok := folderByID[cur.FileChildren]
+			if !ok {
+				break
+			}
+			cur = next
+		}
+		return "/" + strings.Join(parts, "/")
+	}
+
+	mountedByPolicy := make(map[int][]StoragePolicyMountedFolder)
+	for _, f := range folders {
+		if f.StoragePolicyFiles <= 0 {
+			continue
+		}
+		mountedByPolicy[f.StoragePolicyFiles] = append(mountedByPolicy[f.StoragePolicyFiles], StoragePolicyMountedFolder{
+			ID:        f.ID,
+			Path:      folderPath(f),
+			OwnerID:   f.OwnerID,
+			MirrorIDs: f.MirrorPolicies,
+		})
+	}
+
+	itemByPolicy := make(map[int]*StoragePolicyOverviewItem, len(policies))
+	for _, p := range policies {
+		count, size, err := dep.FileClient().CountEntityByStoragePolicyID(c, p.ID)
+		if err != nil {
+			return nil, serializer.NewError(serializer.CodeDBError, "Failed to count entities for policy", err)
+		}
+		item := &StoragePolicyOverviewItem{
+			ID:             p.ID,
+			EntitiesCount:  count,
+			EntitiesSize:   int64(size),
+			MountedFolders: mountedByPolicy[p.ID],
+			DefaultGroups:  make([]string, 0),
+			PoolGroups:     make([]string, 0),
+		}
+		if item.MountedFolders == nil {
+			item.MountedFolders = []StoragePolicyMountedFolder{}
+		}
+		itemByPolicy[p.ID] = item
+	}
+
+	groups, err := client.Group.Query().Order(ent.Asc(group.FieldID)).All(c)
+	if err != nil {
+		return nil, serializer.NewError(serializer.CodeDBError, "Failed to list groups", err)
+	}
+	groupOverviews := make([]StoragePolicyGroupOverview, 0, len(groups))
+	for _, g := range groups {
+		overview := StoragePolicyGroupOverview{
+			ID:              g.ID,
+			Name:            g.Name,
+			DefaultPolicyID: g.StoragePolicyID,
+		}
+		if def, ok := policyByID[g.StoragePolicyID]; ok {
+			overview.DefaultPolicyName = def.Name
+			overview.DefaultPolicyType = string(def.Type)
+			if item := itemByPolicy[def.ID]; item != nil {
+				item.DefaultGroups = append(item.DefaultGroups, g.Name)
+			}
+		}
+		pool, err := dep.GroupClient().StoragePolicyPool(c, g.ID)
+		if err == nil {
+			overview.Pool = make([]StoragePolicyRef, 0, len(pool))
+			for _, p := range pool {
+				overview.Pool = append(overview.Pool, StoragePolicyRef{
+					ID:   p.ID,
+					Name: p.Name,
+					Type: string(p.Type),
+				})
+				if item := itemByPolicy[p.ID]; item != nil {
+					item.PoolGroups = append(item.PoolGroups, g.Name)
+				}
+			}
+		} else {
+			overview.Pool = []StoragePolicyRef{}
+		}
+		groupOverviews = append(groupOverviews, overview)
+	}
+
+	res := &StoragePolicyOverviewResponse{
+		Policies: make([]StoragePolicyOverviewItem, 0, len(policies)),
+		Groups:   groupOverviews,
+	}
+	for _, p := range policies {
+		res.Policies = append(res.Policies, *itemByPolicy[p.ID])
+	}
+	return res, nil
+}
 
 const (
 	countEntityQuery = "countEntity"

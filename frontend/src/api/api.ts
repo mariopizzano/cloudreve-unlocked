@@ -27,6 +27,7 @@ import {
   ListNodeResponse,
   ListOAuthClientResponse,
   ListStoragePolicyResponse,
+  StoragePolicyOverviewResponse,
   ListTaskResponse,
   ListUserResponse,
   Node,
@@ -1545,6 +1546,20 @@ export function getStoragePolicyList(args: AdminListService): ThunkResponse<List
       send(
         `/admin/policy`,
         { method: "POST", data: args },
+        {
+          ...defaultOpts,
+        },
+      ),
+    );
+  };
+}
+
+export function getStoragePolicyOverview(): ThunkResponse<StoragePolicyOverviewResponse> {
+  return async (dispatch, _getState) => {
+    return await dispatch(
+      send(
+        `/admin/policy/overview`,
+        { method: "POST", data: {} },
         {
           ...defaultOpts,
         },

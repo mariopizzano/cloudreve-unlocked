@@ -115,6 +115,16 @@ func AdminListPolicies(c *gin.Context) {
 	c.JSON(200, serializer.Response{Data: res})
 }
 
+func AdminGetPolicyOverview(c *gin.Context) {
+	service := &admin.PolicyOverviewService{}
+	res, err := service.Get(c)
+	if err != nil {
+		c.JSON(200, serializer.Err(c, err))
+		return
+	}
+	c.JSON(200, serializer.Response{Data: res})
+}
+
 func AdminGetPolicy(c *gin.Context) {
 	service := ParametersFromContext[*admin.SingleStoragePolicyService](c, admin.GetStoragePolicyParamCtx{})
 	res, err := service.Get(c)

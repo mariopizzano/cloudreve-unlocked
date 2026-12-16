@@ -57,6 +57,7 @@ import FileTagSummary from "../FileTagSummary.tsx";
 import { ThumbLoadingPlaceholder, ThumbPopoverImg } from "../GridView/GridFile.tsx";
 import UploadingTag from "../UploadingTag.tsx";
 import { useInlineRename } from "../useInlineRename.ts";
+import StoragePolicyBadge from "../StoragePolicyBadge.tsx";
 
 export interface CellProps {
   file: FmFile;
@@ -265,6 +266,9 @@ const FileNameCell = memo((props: CellProps) => {
                 <FileTagSummary sx={{ maxWidth: "50%" }} tags={fileTag} />
               )}
               {!isEditing && uploading && <UploadingTag sx={{ maxWidth: "50%" }} />}
+              {!isEditing && !uploading && (
+                <StoragePolicyBadge policy={file.storage_policy} inherited={file.storage_policy_inherited} />
+              )}
             </Box>
             <Box
               sx={{
@@ -317,6 +321,9 @@ const FileNameCell = memo((props: CellProps) => {
           <FileTagSummary sx={{ maxWidth: "50%" }} tags={fileTag} />
         )}
         {!isEditing && uploading && <UploadingTag sx={{ maxWidth: "50%" }} />}
+        {!isEditing && !uploading && (
+          <StoragePolicyBadge policy={file.storage_policy} inherited={file.storage_policy_inherited} />
+        )}
       </Box>
       {!noThumb && (
         <ThumbPopover

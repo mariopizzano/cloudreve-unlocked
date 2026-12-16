@@ -206,6 +206,44 @@ const BasicInfo = ({ target }: BasicInfoProps) => {
     return policyMount.effective?.name ?? t("fileManager.unset");
   }, [policyMount, target.owned, target.extended_info, t]);
 
+  const folderPolicySource = useMemo(() => {
+    if (!policyMount) {
+      return "";
+    }
+
+    switch (policyMount.source) {
+      case "mounted":
+        return t("fileManager.policySourceMounted", { defaultValue: "Mounted on this folder" });
+      case "inherited":
+        return t("fileManager.policySourceInherited", {
+          folder: policyMount.inherited_from ?? "",
+          defaultValue: "Inherited from {{folder}}",
+        });
+      case "preferred":
+        return t("fileManager.policySourcePreferred", { defaultValue: "User preferred policy" });
+      case "group_default":
+        return t("fileManager.policySourceGroupDefault", { defaultValue: "Group default policy" });
+      case "system_default":
+        return t("fileManager.policySourceSystemDefault", { defaultValue: "System default policy" });
+      default:
+        return "";
+    }
+  }, [policyMount, t]);
+
+  const folderPolicyWarning = useMemo(() => {
+    if (!policyMount || policyMount.mounted || !policyMount.effective) {
+      return "";
+    }
+    if (policyMount.effective.type === "local") {
+      return "";
+    }
+
+    return t("fileManager.policyDefaultWarning", {
+      policy: policyMount.effective.name,
+      defaultValue: "New files and folders here are stored on {{policy}} because no policy is mounted on this folder.",
+    });
+  }, [policyMount, t]);
+
   const targetCrUri = useMemo(() => {
     return new CrUri(target.path);
   }, [target]);
@@ -316,7 +354,31 @@ const BasicInfo = ({ target }: BasicInfoProps) => {
       />
       <InfoRow
         title={t("application:fileManager.storagePolicy")}
-        content={target.type == FileType.folder ? folderStoragePolicy : storagePolicy}
+        content={
+          target.type == FileType.folder ? (
+            !target.owned ? (
+              folderStoragePolicy
+            ) : !policyMount ? (
+              <Skeleton variant={"text"} width={75} />
+            ) : (
+              <Box>
+                <Box>{folderStoragePolicy}</Box>
+                {folderPolicySource && (
+                  <Typography variant={"caption"} color={"text.secondary"} display={"block"}>
+                    {folderPolicySource}
+                  </Typography>
+                )}
+                {folderPolicyWarning && (
+                  <Typography variant={"caption"} color={"warning.main"} display={"block"}>
+                    {folderPolicyWarning}
+                  </Typography>
+                )}
+              </Box>
+            )
+          ) : (
+            storagePolicy
+          )
+        }
       />
       {target.type == FileType.folder && target.owned && (
         <InfoRow
@@ -326,7 +388,13 @@ const BasicInfo = ({ target }: BasicInfoProps) => {
               <Skeleton variant={"text"} width={75} />
             ) : (
               <>
-                {policyMount.mounted?.name ?? t("application:fileManager.inheritedFromParent")}{" "}
+                {policyMount.mounted?.name ??
+                  (policyMount.inherited_from
+                    ? t("fileManager.inheritedFromFolder", {
+                        folder: policyMount.inherited_from,
+                        defaultValue: "(Inherited from {{folder}})",
+                      })
+                    : t("fileManager.noMountedPolicy", { defaultValue: "None" }))}{" "}
                 <Link
                   href={"#"}
                   underline={"hover"}

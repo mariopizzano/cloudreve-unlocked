@@ -207,9 +207,10 @@ type (
 	// StoragePolicyMount describes the storage policy mounted on a folder, and the
 	// policy that will actually be used for new uploads (effective policy).
 	StoragePolicyMount struct {
-		Mounted   *ent.StoragePolicy
-		Mirrors   []*ent.StoragePolicy
-		Effective *ent.StoragePolicy
+		Mounted       *ent.StoragePolicy
+		Mirrors       []*ent.StoragePolicy
+		Effective     *ent.StoragePolicy
+		InheritedFrom string
 	}
 
 	FolderSummary struct {

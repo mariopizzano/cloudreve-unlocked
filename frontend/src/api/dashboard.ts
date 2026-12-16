@@ -321,6 +321,42 @@ export interface ListStoragePolicyResponse {
   pagination: PaginationResults;
 }
 
+export interface StoragePolicyMountedFolder {
+  id: number;
+  path: string;
+  owner_id: number;
+  mirror_ids?: number[];
+}
+
+export interface StoragePolicyOverviewItem {
+  id: number;
+  entities_count: number;
+  entities_size: number;
+  mounted_folders: StoragePolicyMountedFolder[];
+  default_groups: string[];
+  pool_groups: string[];
+}
+
+export interface StoragePolicyRef {
+  id: number;
+  name: string;
+  type: string;
+}
+
+export interface StoragePolicyGroupOverview {
+  id: number;
+  name: string;
+  default_policy_id: number;
+  default_policy_name: string;
+  default_policy_type: string;
+  pool: StoragePolicyRef[];
+}
+
+export interface StoragePolicyOverviewResponse {
+  policies: StoragePolicyOverviewItem[];
+  groups: StoragePolicyGroupOverview[];
+}
+
 export interface AdminListService {
   page: number;
   page_size: number;

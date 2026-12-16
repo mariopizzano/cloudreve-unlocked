@@ -35,6 +35,7 @@ import { getFileTags } from "../../Sidebar/Tags.tsx";
 import { FileBlockProps } from "../Explorer.tsx";
 import UploadingTag from "../UploadingTag.tsx";
 import { useInlineRename } from "../useInlineRename.ts";
+import StoragePolicyBadge from "../StoragePolicyBadge.tsx";
 
 const StyledButtonBase = styled(ButtonBase)<{
   selected: boolean;
@@ -420,6 +421,9 @@ const GridFile = memo((props: FileBlockProps) => {
               <FileTagSummary sx={{ p: "14px 12px 14px 0", maxWidth: "50%" }} tags={fileTag} />
             )}
             {!isEditing && uploading && <UploadingTag sx={{ p: "14px 12px 14px 0", maxWidth: "50%" }} />}
+            {!isEditing && !uploading && (
+              <StoragePolicyBadge policy={file.storage_policy} inherited={file.storage_policy_inherited} />
+            )}
             {isLoadingIndicator && (
               <Skeleton
                 variant="text"
