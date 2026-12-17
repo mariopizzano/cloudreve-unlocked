@@ -422,7 +422,18 @@ const GridFile = memo((props: FileBlockProps) => {
             )}
             {!isEditing && uploading && <UploadingTag sx={{ p: "14px 12px 14px 0", maxWidth: "50%" }} />}
             {!isEditing && !uploading && (
-              <StoragePolicyBadge policy={file.storage_policy} inherited={file.storage_policy_inherited} />
+              <Box
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  alignSelf: "center",
+                  ml: 0.5,
+                  mr: 0.5,
+                  flexShrink: 0,
+                }}
+              >
+                <StoragePolicyBadge policy={file.storage_policy} inherited={file.storage_policy_inherited} />
+              </Box>
             )}
             {isLoadingIndicator && (
               <Skeleton
