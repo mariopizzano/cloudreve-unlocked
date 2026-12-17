@@ -73,7 +73,9 @@ export interface DisplayOption {
   showChangeIcon?: boolean;
   showCustomProps?: boolean;
   showMountPolicy?: boolean;
+  showMirrorPolicy?: boolean;
   showMountPolicyCurrentFolder?: boolean;
+  showMirrorPolicyCurrentFolder?: boolean;
   showRelocate?: boolean;
 
   showMore?: boolean;
@@ -122,6 +124,7 @@ export const getActionOpt = (
     const parentCap = new Boolset(parent.capability);
     display.showCreateFolder = parentCap.enabled(NavigatorCapability.create_file) && parent.owned;
     display.showMountPolicyCurrentFolder = parent.owned;
+    display.showMirrorPolicyCurrentFolder = parent.owned;
     display.showCreateFile = display.showCreateFolder && fmIndex == FileManagerIndex.main;
     display.showUpload = display.showCreateFile;
     if (display.showCreateFile) {
@@ -248,6 +251,7 @@ export const getActionOpt = (
     display.allUpdatable &&
     !!currentUser &&
     (targets[0].owned || groupBs.enabled(GroupPermission.is_admin));
+  display.showMirrorPolicy = display.showMountPolicy;
   display.showDownload =
     display.hasReadable && display.orCapability && display.orCapability.enabled(NavigatorCapability.download_file);
   display.showDirectLink =
@@ -291,7 +295,14 @@ export const getActionOpt = (
     display.showOpenWith = () =>
       !!(display.showOpen && viewerSetting && viewerSetting[firstFileSuffix ?? ""]?.length < 1);
   }
-  display.showOrganize = display.showPin || display.showMove || display.showChangeFolderColor || display.showChangeIcon || display.showMountPolicy || display.showRelocate;
+  display.showOrganize =
+    display.showPin ||
+    display.showMove ||
+    display.showChangeFolderColor ||
+    display.showChangeIcon ||
+    display.showMountPolicy ||
+    display.showMirrorPolicy ||
+    display.showRelocate;
   display.showGoToSharedLink =
     targets.length == 1 && display.hasFile && targets[0].metadata && !!targets[0].metadata[Metadata.share_redirect];
   display.showInfo = targets.length == 1 && display.orCapability && canShowInfo(display.orCapability);

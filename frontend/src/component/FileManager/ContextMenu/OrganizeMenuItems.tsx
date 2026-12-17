@@ -5,8 +5,15 @@ import { CascadingContext, CascadingMenuItem } from "./CascadingMenu.tsx";
 import { useTranslation } from "react-i18next";
 import { useAppDispatch } from "../../../redux/hooks.ts";
 import { closeContextMenu } from "../../../redux/fileManagerSlice.ts";
-import { applyIconColor, dialogBasedMoveCopy, mountStoragePolicy, relocateFiles } from "../../../redux/thunks/file.ts";
+import {
+  applyIconColor,
+  dialogBasedMoveCopy,
+  manageStoragePolicyMirrors,
+  mountStoragePolicy,
+  relocateFiles,
+} from "../../../redux/thunks/file.ts";
 import { ListItemIcon, ListItemText } from "@mui/material";
+import CopyOutlined from "../../Icons/CopyOutlined.tsx";
 import FolderArrowRightOutlined from "../../Icons/FolderArrowRightOutlined.tsx";
 import StorageOutlined from "../../Icons/StorageOutlined.tsx";
 import { setChangeIconDialog, setPinFileDialog } from "../../../redux/globalStateSlice.ts";
@@ -91,6 +98,14 @@ const OrganizeMenuItems = ({ displayOpt, targets }: SubMenuItemsProps) => {
             <StorageOutlined fontSize="small" />
           </ListItemIcon>
           <ListItemText>{t("application:fileManager.mountPolicy")}</ListItemText>
+        </CascadingMenuItem>
+      )}
+      {displayOpt.showMirrorPolicy && (
+        <CascadingMenuItem onClick={onClick(() => dispatch(manageStoragePolicyMirrors(0, targets[0])))}>
+          <ListItemIcon>
+            <CopyOutlined fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>{t("application:fileManager.mirrorPolicies", { defaultValue: "Redundant copies" })}</ListItemText>
         </CascadingMenuItem>
       )}
       {displayOpt.showRelocate && (

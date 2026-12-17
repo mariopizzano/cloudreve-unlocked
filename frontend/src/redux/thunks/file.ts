@@ -483,82 +483,17 @@ export function mountStoragePolicy(index: number, file: FileResponse): AppThunk<
       return;
     }
 
-    let mirrorPolicyIDs: string[] = [];
-    if (selected) {
-      // Preserve the current effective replica set, excluding the newly selected
-      // primary policy, then let the user add or remove replicas one by one.
-      mirrorPolicyIDs = (res.mirrors ?? [])
-        .map((policy) => policy.id)
-        .filter((id) => id !== selected && id !== "");
-      const candidates = res.policies.filter(
-        (policy) => policy.type !== "load_balance" && policy.id !== selected,
-      );
-
-      for (;;) {
-        const current = new Set(mirrorPolicyIDs);
-        const remaining = candidates.filter((policy) => !current.has(policy.id));
-        const mirrorOptions = [
-          {
-            name: i18next.t("application:fileManager.mirrorDone", { defaultValue: "Done" }),
-            description: i18next.t("application:fileManager.mirrorDoneHint", {
-              defaultValue: "Stop adding redundant copies",
-            }),
-            value: "__done__",
-          },
-          ...mirrorPolicyIDs.map((id) => {
-            const policy = candidates.find((candidate) => candidate.id === id);
-            return {
-              name: i18next.t("application:fileManager.mirrorRemove", {
-                defaultValue: "Remove replica: {{policy}}",
-                policy: policy?.name ?? id,
-              }),
-              description: i18next.t("application:fileManager.mirrorRemoveHint", {
-                defaultValue: "Stop replicating new uploads to this policy",
-              }),
-              value: `__remove__${id}`,
-            };
-          }),
-          ...remaining.map((policy) => ({
-            name: i18next.t("application:fileManager.mirrorAdd", {
-              defaultValue: "Add replica: {{policy}}",
-              policy: policy.name,
-            }),
-            description: policy.type,
-            value: `__add__${policy.id}`,
-          })),
-        ];
-
-        let pick: any;
-        try {
-          pick = await dispatch(
-            selectOption(mirrorOptions, i18next.t("application:fileManager.mirrorPolicy")),
-          );
-        } catch (e) {
-          return;
-        }
-
-        if (!pick || pick === "__done__") {
-          break;
-        }
-        if (typeof pick === "string" && pick.startsWith("__add__")) {
-          const id = pick.slice("__add__".length);
-          if (!mirrorPolicyIDs.includes(id)) {
-            mirrorPolicyIDs.push(id);
-          }
-          continue;
-        }
-        if (typeof pick === "string" && pick.startsWith("__remove__")) {
-          const id = pick.slice("__remove__".length);
-          mirrorPolicyIDs = mirrorPolicyIDs.filter((candidate) => candidate !== id);
-        }
-      }
-    }
+    // Mounting only changes the primary policy; keep the existing replica
+    // configuration untouched (replicas are managed from their own action).
+    const mirrorPolicyIDs: string[] = selected
+      ? (res.mirrors ?? []).map((policy) => policy.id).filter((id) => id !== selected && id !== "")
+      : [];
 
     await dispatch(
       sendMountStoragePolicy({
         uri: file.path,
         policy_id: selected ? selected : undefined,
-        mirror_policy_ids: selected ? mirrorPolicyIDs : [],
+        mirror_policy_ids: mirrorPolicyIDs,
       }),
     );
 

@@ -14,6 +14,7 @@ import {
   extractArchive,
   goToParent,
   goToSharedLink,
+  manageStoragePolicyMirrors,
   mountStoragePolicy,
   newRemoteDownload,
   openShareDialog,
@@ -121,6 +122,7 @@ const ContextMenu = ({ fmIndex = 0 }: ContextMenuProps) => {
     displayOpt.showTorrentRemoteDownload ||
     displayOpt.showExtractArchive ||
     displayOpt.showMountPolicyCurrentFolder ||
+    displayOpt.showMirrorPolicyCurrentFolder ||
     displayOpt.showUpload;
   let part2 =
     displayOpt.showCreateFolder ||
@@ -186,6 +188,14 @@ const ContextMenu = ({ fmIndex = 0 }: ContextMenuProps) => {
             <StorageOutlined fontSize="small" />
           </ListItemIcon>
           <ListItemText>{t("application:fileManager.mountPolicy")}</ListItemText>
+        </SquareMenuItem>
+      )}
+      {displayOpt.showMirrorPolicyCurrentFolder && parent && (
+        <SquareMenuItem onClick={() => dispatch(manageStoragePolicyMirrors(fmIndex, parent))}>
+          <ListItemIcon>
+            <CopyOutlined fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>{t("application:fileManager.mirrorPolicies", { defaultValue: "Redundant copies" })}</ListItemText>
         </SquareMenuItem>
       )}
       {displayOpt.showOpen && (
