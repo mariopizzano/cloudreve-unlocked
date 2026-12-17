@@ -13,7 +13,7 @@ import {
   StoragePolicyMountResponse,
 } from "../../../api/explorer.ts";
 import { useAppDispatch, useAppSelector } from "../../../redux/hooks.ts";
-import { mountStoragePolicy, replicateExistingFiles } from "../../../redux/thunks/file.ts";
+import { manageStoragePolicyMirrors, mountStoragePolicy, replicateExistingFiles } from "../../../redux/thunks/file.ts";
 import SessionManager from "../../../session/index.ts";
 import { sizeToString } from "../../../util";
 import CrUri from "../../../util/uri.ts";
@@ -424,6 +424,16 @@ const BasicInfo = ({ target }: BasicInfoProps) => {
                   underline={"hover"}
                   onClick={(e) => {
                     e.preventDefault();
+                    dispatch(manageStoragePolicyMirrors(0, target));
+                  }}
+                >
+                  {t("application:fileManager.mirrorManage", { defaultValue: "Manage copies" })}
+                </Link>{" "}
+                <Link
+                  href={"#"}
+                  underline={"hover"}
+                  onClick={(e) => {
+                    e.preventDefault();
                     dispatch(replicateExistingFiles(target));
                   }}
                 >
@@ -433,7 +443,19 @@ const BasicInfo = ({ target }: BasicInfoProps) => {
                 </Link>
               </>
             ) : (
-              t("application:fileManager.mirrorNone", { defaultValue: "None" })
+              <>
+                {t("application:fileManager.mirrorNone", { defaultValue: "None" })}{" "}
+                <Link
+                  href={"#"}
+                  underline={"hover"}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    dispatch(manageStoragePolicyMirrors(0, target));
+                  }}
+                >
+                  {t("application:fileManager.mirrorAddCopy", { defaultValue: "Add copy" })}
+                </Link>
+              </>
             )
           }
         />

@@ -205,6 +205,8 @@
     "mirrorAddHint": "Replicate new uploads to this policy",
     "mirrorRemoveHint": "Stop replicating new uploads to this policy",
     "mirrorNone": "None",
+    "mirrorAddCopy": "Add copy",
+    "mirrorManage": "Manage copies",
     "storagePolicyTip": "Stored on {{policy}} ({{type}})",
     "storagePolicyInheritedTip": "New uploads here go to {{policy}} ({{type}}), inherited from the folder above",
     "policySourceMounted": "Mounted on this folder",

@@ -165,6 +165,8 @@
     "mirrorAddHint": "Replica i nuovi upload su questa policy",
     "mirrorRemoveHint": "Smetti di replicare i nuovi upload su questa policy",
     "mirrorNone": "Nessuna",
+    "mirrorAddCopy": "Aggiungi copia",
+    "mirrorManage": "Gestisci copie",
     "storagePolicyTip": "Salvato su {{policy}} ({{type}})",
     "storagePolicyInheritedTip": "I nuovi upload qui vanno su {{policy}} ({{type}}), ereditata dalla cartella superiore",
     "policySourceMounted": "Montata su questa cartella",

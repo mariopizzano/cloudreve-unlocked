@@ -571,6 +571,116 @@ export function mountStoragePolicy(index: number, file: FileResponse): AppThunk<
   };
 }
 
+export function manageStoragePolicyMirrors(index: number, file: FileResponse): AppThunk<Promise<void>> {
+  return async (dispatch) => {
+    const res = await dispatch(getStoragePolicyMount({ uri: file.path }));
+    const candidatesAll = res.policies.filter((policy) => policy.type !== "load_balance");
+
+    let primary: any = res.mounted?.id;
+    if (!primary) {
+      const primaryOptions = candidatesAll.map((policy) => ({
+        name: `${policy.name}${policy.id === res.effective?.id ? " ✓" : ""}`,
+        description:
+          policy.id === res.effective?.id
+            ? `${policy.type} · ${i18next.t("application:fileManager.currentStoragePolicy", {
+                policy: res.effective?.name ?? "-",
+              })}`
+            : policy.type,
+        value: policy.id,
+      }));
+      try {
+        primary = await dispatch(
+          selectOption(primaryOptions, i18next.t("application:fileManager.mountPolicy")),
+        );
+      } catch (e) {
+        return;
+      }
+      if (!primary) {
+        return;
+      }
+    }
+
+    let mirrorPolicyIDs: string[] = (res.mirrors ?? [])
+      .map((policy) => policy.id)
+      .filter((id) => id !== primary && id !== "");
+    const candidates = candidatesAll.filter((policy) => policy.id !== primary);
+
+    for (;;) {
+      const current = new Set(mirrorPolicyIDs);
+      const remaining = candidates.filter((policy) => !current.has(policy.id));
+      const mirrorOptions = [
+        {
+          name: i18next.t("application:fileManager.mirrorDone", { defaultValue: "Done" }),
+          description: i18next.t("application:fileManager.mirrorDoneHint", {
+            defaultValue: "Stop adding redundant copies",
+          }),
+          value: "__done__",
+        },
+        ...mirrorPolicyIDs.map((id) => {
+          const policy = candidates.find((candidate) => candidate.id === id);
+          return {
+            name: i18next.t("application:fileManager.mirrorRemove", {
+              defaultValue: "Remove replica: {{policy}}",
+              policy: policy?.name ?? id,
+            }),
+            description: i18next.t("application:fileManager.mirrorRemoveHint", {
+              defaultValue: "Stop replicating new uploads to this policy",
+            }),
+            value: `__remove__${id}`,
+          };
+        }),
+        ...remaining.map((policy) => ({
+          name: i18next.t("application:fileManager.mirrorAdd", {
+            defaultValue: "Add replica: {{policy}}",
+            policy: policy.name,
+          }),
+          description: policy.type,
+          value: `__add__${policy.id}`,
+        })),
+      ];
+
+      let pick: any;
+      try {
+        pick = await dispatch(
+          selectOption(mirrorOptions, i18next.t("application:fileManager.mirrorPolicy")),
+        );
+      } catch (e) {
+        return;
+      }
+
+      if (!pick || pick === "__done__") {
+        break;
+      }
+      if (typeof pick === "string" && pick.startsWith("__add__")) {
+        const id = pick.slice("__add__".length);
+        if (!mirrorPolicyIDs.includes(id)) {
+          mirrorPolicyIDs.push(id);
+        }
+        continue;
+      }
+      if (typeof pick === "string" && pick.startsWith("__remove__")) {
+        const id = pick.slice("__remove__".length);
+        mirrorPolicyIDs = mirrorPolicyIDs.filter((candidate) => candidate !== id);
+      }
+    }
+
+    await dispatch(
+      sendMountStoragePolicy({
+        uri: file.path,
+        policy_id: primary,
+        mirror_policy_ids: mirrorPolicyIDs,
+      }),
+    );
+
+    dispatch(increaseStoragePolicyGeneration());
+    enqueueSnackbar({
+      message: i18next.t("application:fileManager.saved"),
+      variant: "success",
+    });
+    await dispatch(refreshFileList(index));
+  };
+}
+
 export function replicateExistingFiles(target: FileResponse): AppThunk<Promise<void>> {
   return async (dispatch) => {
     const res = await dispatch(sendReplicateWorkflow({ src: [target.path] }));
