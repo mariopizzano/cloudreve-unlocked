@@ -1,4 +1,4 @@
-import { Tooltip } from "@mui/material";
+import { Tooltip, useTheme } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { PolicyType, StoragePolicy } from "../../../api/explorer.ts";
 import { SquareChip } from "../../Common/StyledComponents.tsx";
@@ -10,6 +10,7 @@ export interface StoragePolicyBadgeProps {
 
 const StoragePolicyBadge = ({ policy, inherited }: StoragePolicyBadgeProps) => {
   const { t } = useTranslation();
+  const theme = useTheme();
   if (!policy || !policy.name) {
     return null;
   }
@@ -31,7 +32,7 @@ const StoragePolicyBadge = ({ policy, inherited }: StoragePolicyBadgeProps) => {
     <Tooltip title={title} disableInteractive>
       <SquareChip
         size="small"
-        variant="outlined"
+        variant="filled"
         color={remote ? "warning" : "default"}
         label={policy.name}
         onClick={(e) => {
@@ -45,6 +46,13 @@ const StoragePolicyBadge = ({ policy, inherited }: StoragePolicyBadgeProps) => {
           maxWidth: 150,
           flexShrink: 0,
           pointerEvents: "auto",
+          ...(remote && {
+            backgroundColor: theme.palette.warning.main,
+            color: theme.palette.mode === "dark" ? theme.palette.background.paper : theme.palette.warning.contrastText,
+            "&:hover": {
+              backgroundColor: theme.palette.warning.dark,
+            },
+          }),
           "& .MuiChip-label": {
             px: 0.75,
             overflow: "hidden",

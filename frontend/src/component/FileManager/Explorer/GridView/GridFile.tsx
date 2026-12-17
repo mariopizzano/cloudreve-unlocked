@@ -98,7 +98,9 @@ const ThumbContainer = styled(Box)(({ theme }) => ({
 }));
 
 export const FileNameText = styled(Typography)(() => ({
-  flexGrow: 1,
+  flexGrow: 0,
+  flexShrink: 1,
+  minWidth: 0,
   textAlign: "left",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
